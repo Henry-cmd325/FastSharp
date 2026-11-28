@@ -18,7 +18,4 @@ internal static partial class FastSharpLogger
 
     [LoggerMessage(EventId = 1005, Level = LogLevel.Information, Message = "[FastSharp] Mapping custom endpoint {EndpointName} in module route group {RoutePrefix}.")]
     public static partial void LogMappingCustomEndpoint(ILogger logger, string endpointName, string routePrefix);
-
-    [LoggerMessage(EventId = 3001, Level = LogLevel.Warning, Message = "Validation failed for {EntityName}.")]
-    public static partial void LogValidationFailed(ILogger logger, string entityName);
 }

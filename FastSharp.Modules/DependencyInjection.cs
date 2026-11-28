@@ -1,6 +1,5 @@
 using FastSharp.Modules.Logging;
 using FastSharp.Modules.Registry;
-using FluentValidation;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Reflection;
 
@@ -10,7 +9,7 @@ namespace FastSharp.Modules;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers FastSharp modules, endpoints, and validators from the given assemblies.
+    /// Registers FastSharp modules and endpoints from the given assemblies.
     /// </summary>
     /// <param name="services">The service collection to add registrations to.</param>
     /// <param name="assemblies">The assemblies to use. Defaults to the application's entry assembly when none are provided.</param>
@@ -21,10 +20,14 @@ public static class DependencyInjection
             assemblies = [GetEntryAssembly()];
         }
 
+        // Endpoints answer bad input with Results.ValidationProblem. AddProblemDetails registers the
+        // framework's source-generated JSON metadata for ProblemDetails, so those responses also
+        // serialize under Native AOT, where the app's JsonSerializerContext is the only resolver.
+        services.AddProblemDetails();
+
         var registeredAssemblies = assemblies.Distinct().ToArray();
         services.AddSingleton(new FastSharpAssemblyRegistration(registeredAssemblies));
 
-        services.AddValidatorsFromAssemblies(registeredAssemblies);
         foreach (var assembly in registeredAssemblies)
         {
             var registry = FastSharpAssemblyRegistryStore.GetRequiredRegistry(assembly);
