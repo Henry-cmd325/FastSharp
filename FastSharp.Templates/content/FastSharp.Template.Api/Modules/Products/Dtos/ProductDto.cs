@@ -1,10 +1,9 @@
+using FastSharpApi.Context.Models;
+
 namespace FastSharpApi.Modules.Products.Dtos;
 
-public record ProductDto
+public record ProductDto(int Id, string Name, double Price, string Description, int Quantity)
 {
-    public int Id { get; set; }
-    public string Name { get; set; } = null!;
-    public double Price { get; set; }
-    public string Description { get; set; } = null!;
-    public int Quantity { get; set; }
+    public static ProductDto From(Product product) =>
+        new(product.Id, product.Name, product.Price, product.Description, product.Quantity);
 }

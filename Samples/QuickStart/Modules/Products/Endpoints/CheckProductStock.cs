@@ -1,17 +1,18 @@
-﻿using FastSharp.Modules.Core;
-using Microsoft.AspNetCore.Mvc;
+using Api.Context;
+using FastSharp.Modules.Core;
+using Microsoft.AspNetCore.Http.HttpResults;
 
-namespace Api.Modules.Products.Endpoints
+namespace Api.Modules.Products.Endpoints;
+
+public class CheckProductStock : IEndpoint
 {
-    public class CheckProductStock : IEndpoint
+    public void Map(RouteGroupBuilder app)
     {
-        public void Map(RouteGroupBuilder app)
+        app.MapGet("/products/{id:int}/stock", async Task<Results<Ok<int>, NotFound>> (int id, ApiDbContext db, CancellationToken ct) =>
         {
-            app.MapGet("/{id}/stock", async ([FromRoute] int id) =>
-            {
-                return Results.Ok($"Checking stock for product {id}");
-            })
-            .WithTags("Custom");
-        }
+            var product = await db.Products.FindAsync([id], ct);
+            return product is null ? TypedResults.NotFound() : TypedResults.Ok(product.Quantity);
+        })
+        .WithDescription("Returns the stock of one product.");
     }
 }

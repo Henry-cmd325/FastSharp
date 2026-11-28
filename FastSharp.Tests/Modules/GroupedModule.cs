@@ -1,15 +1,14 @@
 using FastSharp.Modules.Core;
-using FastSharp.Tests.Context;
+using FastSharp.Tests.Endpoints;
 using Microsoft.AspNetCore.Http;
 
-namespace FastSharp.Tests.Modules
+namespace FastSharp.Tests.Modules;
+
+public sealed class GroupedModule : Module
 {
-    public sealed class GroupedModule : Module<TestDbContext>
+    public GroupedModule()
     {
-        public GroupedModule()
-        {
-            ConfigureModule("/api/grouped", opt => opt.WithTags("grouped"));
-            AddCRUD<TestModel, int>("/items");
-        }
+        ConfigureModule("/api/grouped", conventions => conventions.WithTags("grouped"));
+        Include<PingEndpoint>();
     }
 }
