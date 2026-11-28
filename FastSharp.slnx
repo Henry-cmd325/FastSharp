@@ -23,6 +23,9 @@
     <File Path="docs/ADR/001-registry-lifecycle.md" />
   </Folder>
   <Folder Name="/Samples/" />
+  <Folder Name="/Samples/AotSmoke/">
+    <Project Path="Samples/AotSmoke/AotSmoke.csproj" />
+  </Folder>
   <Folder Name="/Samples/QuickStart/">
     <Project Path="Samples/QuickStart/Api.csproj" />
   </Folder>

@@ -31,3 +31,19 @@ jobs:
 
       - name: Build sample
         run: dotnet build Samples/QuickStart/Api.csproj -c Release --no-restore
+
+  aot-smoke:
+    # Publishes a small FastSharp app with Native AOT, runs the binary and calls its endpoints.
+    # A clean build is not enough: trimming problems often show up only at runtime.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish and run the AOT smoke app
+        run: eng/aot-smoke.sh linux-x64
