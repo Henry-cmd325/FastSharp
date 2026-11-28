@@ -1,96 +1,71 @@
 # AGENTS.md
 
-FastSharp is a lightweight library for building APIs in C# and ASP.NET Core Minimal APIs.
+FastSharp is a lightweight, Native AOT first library for building APIs in C# and ASP.NET Core Minimal APIs.
 
 Its main perspective is:
 
-- **Modules** define the route group and API contract
-- **Endpoints** implement behavior as independent classes
-- **`AddCRUD`** is an optional shortcut for standard REST operations
+- **Modules** define the route group and the conventions their endpoints share
+- **Endpoints** implement behavior as independent classes, one per use case
+- **A source generator** registers modules and endpoints at compile time, so apps work with trimming and Native AOT
+
+FastSharp does not generate CRUD endpoints, DTO mappings or validators. AI agents and developers write those explicitly.
 
 This file is written for code agents that need to understand, modify, or extend the repository safely.
 
 ## What this repository contains
 
-- `FastSharp.Modules`: core library for modules, endpoint discovery, and generic CRUD mapping
-- `FastSharp.Models`: small abstractions shared by consumers, such as `IModel<TKey>` and `PagedResult<T>`; included transitively by `FastSharp.Modules` and installed directly only for standalone use
+- `FastSharp.Modules`: core library for modules, endpoints and source-generated registration
+- `FastSharp.Generators`: Roslyn source generator that emits a per-assembly `IFastSharpAssemblyRegistry`; packed inside `FastSharp.Modules`
+- `FastSharp.Models`: small abstractions shared by consumers, such as `PagedResult<T>`; included transitively by `FastSharp.Modules`
 - `FastSharp.Templates`: published `dotnet new` template pack containing the `fastsharp-api` project template
-- `FastSharp.Tests`: behavior tests for endpoint discovery and CRUD mapping
+- `FastSharp.Tests`: behavior tests for registration, mapping and the template
 - `Samples/QuickStart`: runnable sample app using an in-memory EF Core database
-- `skills/fastsharp`: agent-neutral scaffolding skill for modules, optional CRUD, custom endpoints, and validation
+- `Samples/AotSmoke`: small Native AOT app that CI publishes, runs and calls (`eng/aot-smoke.sh`)
+- `skills/fastsharp`: agent-neutral scaffolding skill for modules and endpoints
 
 ## Primary goals of the project
 
 - Organize APIs by domain modules instead of technical layers
 - Make modules the main composition unit and endpoints the main implementation unit
-- Keep CRUD generation available but optional
-- Reduce boilerplate for Minimal API CRUD endpoints when CRUD is desired
-- Keep customization flexible by exposing native Minimal API convention builders (`IEndpointConventionBuilder` at module level and `RouteHandlerBuilder` at CRUD endpoint level)
-- Support both generated CRUD endpoints and explicit custom endpoints in the same module
+- Stay Native AOT safe: no runtime reflection scanning, no reflection-based mapping or JSON in the library
+- Keep customization flexible by exposing native Minimal API convention builders (`IEndpointConventionBuilder` at module level and `RouteHandlerBuilder` at route level)
 
 ## Critical concepts
 
 ### Modules
 
 - `FastSharp.Modules/Core/Module.cs`
-- `Module` groups endpoints under a route prefix and supports custom-endpoint-only modules
-- `Module<TDbContext>` adds EF Core CRUD support
+- `Module` groups endpoints under a route prefix
 - `ConfigureModule("/api", ...)` sets the base route group and exposes `IEndpointConventionBuilder` for shared metadata, policies, filters, and other module-level conventions
-- In the current project language, modules are closer to contracts/composition units than direct request handlers
+- `Include<T>()` adds an endpoint; it stores a generic factory so the trimmer keeps the endpoint constructor
 
-### CRUD registration
-
-- `AddCRUD<TEntity, TKey>("/products")`
-- CRUD is optional; do not assume every module needs it
-- Optional overload accepts an explicit id selector for entities that do not implement `IModel<TKey>`
-- CRUD configuration is handled through `ICrudEndpoints<TDbContext>`
-- Per-endpoint and shared configuration are both supported
-
-### Custom endpoints
+### Endpoints
 
 - `FastSharp.Modules/Core/IEndpoint.cs`
-- `IEndpoint` is the implementation unit for explicit endpoint behavior
+- `IEndpoint` is the implementation unit for endpoint behavior
 - Implement `IEndpoint.Map(RouteGroupBuilder app)`
-- Register custom endpoints in a module with `Include<T>()`
-- Custom endpoints map on the module route group, not under each CRUD prefix
+- Endpoints map on the module route group
 
-### Assembly scanning and mapping
+### Registration and mapping
 
 - `FastSharp.Modules/DependencyInjection.cs`
-- `AddFastSharpEndpoints(...)` registers modules and endpoints from one or more assemblies
+- `AddFastSharpEndpoints(...)` registers modules and endpoints from one or more assemblies through their generated registries, and calls `AddProblemDetails()`
 - `MapFastSharpEndpoints(...)` resolves registered modules and maps their route groups
-- If no assembly is supplied, the calling assembly is used
+- If no assembly is supplied, the entry assembly is used (`Assembly.GetCallingAssembly()` is not supported under Native AOT)
 
-## Generated CRUD routes
+### Native AOT rules
 
-Given:
-
-- `ConfigureModule("/api", ...)`
-- `AddCRUD<Product, int>("/products")`
-
-FastSharp generates:
-
-- `GET /api/products` (returns `List<Product>`; add `?page=1&pageSize=10` for `PagedResult<Product>`)
-- `GET /api/products/{id}`
-- `POST /api/products`
-- `PUT /api/products/{id}`
-- `DELETE /api/products/{id}`
-
-This is only one usage mode. Modules can also be custom-endpoint-only.
-
-Example from tests:
-
-- `FastSharp.Tests/Modules/NoContextModule.cs`
-- `FastSharp.Tests/Endpoints/NoContextPingEndpoint.cs`
+- `FastSharp.Modules` builds with `IsAotCompatible=true`; trim and AOT warnings (IL2xxx, IL3xxx) are errors
+- Register types through generic calls (`AddTransient<T>()`, `GetRequiredService<T>()`), never through `System.Type` values
+- A clean build is not proof: run `eng/aot-smoke.sh` to publish with Native AOT and call the running binary
 
 ## Important repository conventions
 
 - Route prefixes should use a leading slash
   - Good: `"/api"`, `"/products"`
-- Authorization should be applied through native Minimal API chaining (`IEndpointConventionBuilder` for module-level policies, `RouteHandlerBuilder` for generated CRUD endpoint policies)
+- Authorization should be applied through native Minimal API chaining
 - Use English for comments and documentation text
-- Prefer explicit endpoint registration with `Include<T>()` when possible
-- Do not frame the library as CRUD-first; frame it as modules + endpoints first, CRUD optional
+- Register endpoints with `Include<T>()`
 - Keep `docs/how-to-fastsharp.md` prominent as the main guide for project structure and adoption paths
 - Keep changes minimal and aligned with the existing style
 
@@ -109,37 +84,30 @@ Example from tests:
 - `docs/architecture.md`
 - focus on domain modules, not controllers or technical layers
 
-### If you need configuration and DTO behavior
+### If you need configuration and validation guidance
 
 - `docs/customization.md`
 - `docs/validation.md`
-- `FastSharp.Modules/Configuration/ICrudEndpoints.cs`
-- `FastSharp.Modules/Configuration/CRUDEndpoints.cs`
-- `FastSharp.Modules/Core/FastSharpExtensions.cs`
-- `FastSharp.Modules/Filters/ValidationFilter.cs`
 
 ### If you need runtime mapping behavior
 
 - `FastSharp.Modules/Core/Module.cs`
 - `FastSharp.Modules/DependencyInjection.cs`
-- `FastSharp.Modules/Core/Endpoints/*.cs`
+- `FastSharp.Modules/Registry/*.cs`
+- `FastSharp.Generators/FastSharpEndpointDiscoveryGenerator.cs`
 
 ### If you need a working consumer example
 
+- `Samples/AotSmoke/` (Native AOT)
 - `Samples/QuickStart/Program.cs`
 - `Samples/QuickStart/Modules/Products/ProductsModule.cs`
 - `Samples/QuickStart/Modules/Products/Endpoints/UpdateProductsStock.cs`
 - `Samples/QuickStart/Api.http`
 
-### If you need a custom-endpoints-only example
-
-- `FastSharp.Tests/Modules/NoContextModule.cs`
-- `FastSharp.Tests/Endpoints/NoContextPingEndpoint.cs`
-
-### If you need to scaffold modules, CRUD, endpoints, or validation
+### If you need to scaffold modules or endpoints
 
 - `skills/fastsharp/SKILL.md`
-  - agent-neutral skill for convention-aware FastSharp scaffolding (`/fastsharp module|crud|endpoint|validation`); installable by consumers via `npx skills add Henry-cmd325/FastSharp`
+  - agent-neutral skill for convention-aware FastSharp scaffolding (`/fastsharp module|endpoint`); installable by consumers via `npx skills add Henry-cmd325/FastSharp`
 
 ### If you need expected behavior before editing core logic
 
@@ -151,74 +119,48 @@ Example from tests:
 ### Core library
 
 - `FastSharp.Modules/DependencyInjection.cs`
-  - assembly scanning and registration
+  - registration and mapping entry points
 - `FastSharp.Modules/Core/Module.cs`
-  - module composition, route grouping, CRUD integration
+  - module composition and route grouping
 - `FastSharp.Modules/Core/IEndpoint.cs`
-  - custom endpoint contract
+  - endpoint contract
 - `FastSharp.Modules/Core/IFastModule.cs`
   - internal module mapping contract
-- `FastSharp.Modules/Configuration/ICrudEndpoints.cs`
-  - CRUD customization API surface
-- `FastSharp.Modules/Configuration/CRUDEndpoints.cs`
-  - CRUD configuration implementation
-- `FastSharp.Modules/Configuration/GenericEndpoints.cs`
-  - enum for endpoint selection and disabling
-- `FastSharp.Modules/Core/Endpoints/CreateEndpoint.cs`
-- `FastSharp.Modules/Core/Endpoints/GetByIdEndpoint.cs`
-- `FastSharp.Modules/Core/Endpoints/GetListEndpoint.cs`
-- `FastSharp.Modules/Core/Endpoints/UpdateEndpoint.cs`
-- `FastSharp.Modules/Core/Endpoints/DeleteEndpoint.cs`
-  - concrete generated endpoint implementations
+- `FastSharp.Modules/Registry/*.cs`
+  - registry contract, store and module invoker used by generated code
+- `FastSharp.Generators/FastSharpEndpointDiscoveryGenerator.cs`
+  - emits the per-assembly registry
 
 ### Shared models
 
-- `FastSharp.Models/IModel.cs`
 - `FastSharp.Models/PagedResult.cs`
 
 ### Tests
 
 - `FastSharp.Tests/FastSharpEndpointsTests.cs`
-  - verifies registration, CRUD mapping, disabled endpoints, custom endpoints
+  - verifies registration, mapping, module conventions and endpoint constructor injection
+- `FastSharp.Tests/TemplateScaffoldingTests.cs`
+  - packs the template and builds it for every database provider
 
-### Sample app
+### Sample apps
 
-- `Samples/QuickStart/Program.cs`
-  - service registration and endpoint mapping
-- `Samples/QuickStart/Modules/Products/ProductsModule.cs`
-  - example module with standard CRUD, alternate CRUD, and custom endpoint inclusion
-- `Samples/QuickStart/Modules/Products/Endpoints/CheckProductStock.cs`
-  - sample custom endpoint
-- `Samples/QuickStart/Modules/Products/Endpoints/UpdateProductsStock.cs`
-  - sample custom endpoint with FluentValidation integration
+- `Samples/AotSmoke/`
+  - Native AOT app checked by `eng/aot-smoke.sh` in CI
+- `Samples/QuickStart/Modules/Products/`
+  - module with explicit endpoints, a domain guard and input checks
 - `Samples/QuickStart/Api.http`
   - executable sample requests
 
-### Non-EF/custom-only example
-
-- `FastSharp.Tests/Modules/NoContextModule.cs`
-  - example of a module without `DbContext`
-- `FastSharp.Tests/Endpoints/NoContextPingEndpoint.cs`
-  - example of endpoint-only behavior inside a plain `Module`
-
 ## Common agent tasks
-
-### Add a new configurable behavior to generated CRUD endpoints
-
-Likely files:
-
-- `FastSharp.Modules/Configuration/ICrudEndpoints.cs`
-- `FastSharp.Modules/Configuration/CRUDEndpoints.cs`
-- one or more files under `FastSharp.Modules/Core/Endpoints/`
-- tests in `FastSharp.Tests/`
 
 ### Change module discovery or mapping
 
 Likely files:
 
+- `FastSharp.Generators/FastSharpEndpointDiscoveryGenerator.cs`
 - `FastSharp.Modules/DependencyInjection.cs`
 - `FastSharp.Modules/Core/Module.cs`
-- tests in `FastSharp.Tests/`
+- tests in `FastSharp.Tests/`, then `eng/aot-smoke.sh`
 
 ### Improve documentation or examples
 
@@ -233,19 +175,11 @@ When updating docs, preserve the current perspective:
 
 - modules first
 - endpoints as implementations
-- CRUD as optional
-
-### Add a new sample scenario
-
-Likely files:
-
-- `Samples/QuickStart/Program.cs`
-- `Samples/QuickStart/Modules/...`
-- `Samples/QuickStart/Api.http`
+- Native AOT first
 
 ## How to validate changes
 
-- For behavior changes, review and run relevant tests in `FastSharp.Tests`
+- For behavior changes, run the tests in `FastSharp.Tests` and `eng/aot-smoke.sh`
 - For sample changes, verify the sample project still builds and that `Samples/QuickStart/Api.http` remains aligned with the exposed routes
 - For documentation-only changes, keep content consistent with the actual public API and sample code
 
@@ -253,17 +187,13 @@ Likely files:
 
 - FastSharp is not controller-based; modules compose endpoints rather than handling requests directly
 - Modules are the public structural concept; endpoints are the behavioral implementation concept
-- CRUD endpoint configuration should remain compatible with native Minimal API metadata chaining
-- DTO support is a first-class scenario and should not be treated as an afterthought
-- Custom endpoints should remain easy to combine with generated CRUD routes inside the same module
-- Custom-endpoint-only modules are a supported scenario and should not be treated as secondary
+- Business rules belong in the consumer's domain; FastSharp does not provide a validation framework
 
 ## Best first reads for an agent
 
 1. `README.md`
 2. `FastSharp.Modules/Core/Module.cs`
 3. `FastSharp.Modules/DependencyInjection.cs`
-4. `FastSharp.Modules/Configuration/ICrudEndpoints.cs`
-5. `docs/validation.md`
-6. `Samples/QuickStart/Modules/Products/ProductsModule.cs`
-7. `FastSharp.Tests/FastSharpEndpointsTests.cs`
+4. `FastSharp.Generators/FastSharpEndpointDiscoveryGenerator.cs`
+5. `Samples/AotSmoke/`
+6. `FastSharp.Tests/FastSharpEndpointsTests.cs`

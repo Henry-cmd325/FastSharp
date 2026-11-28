@@ -25,20 +25,11 @@ cd MyApi
 dotnet run
 ```
 
-The template demonstrates an EF Core-backed `Module<TDbContext>` with generated CRUD, custom endpoints, validation, and optional Swagger UI. `--Database` accepts `InMemory`, `SqlServer`, `Postgres`, or `MySql`; `--EnableSwagger` defaults to `true`.
+The template demonstrates a products `Module` with explicit `IEndpoint` implementations backed by EF Core, a domain guard, simple input checks, and optional Swagger UI. `--Database` accepts `InMemory`, `SqlServer`, `Postgres`, or `MySql`; `--EnableSwagger` defaults to `true`.
 
-The template is a starting point, not a required architecture. FastSharp keeps CRUD optional, and an application can use plain `Module` classes for custom endpoints without EF Core.
+The template is a starting point, not a required architecture. FastSharp itself does not depend on EF Core: a `Module` composes `IEndpoint` classes, and each endpoint uses whatever data access you choose.
 
----
-
-## Choose the module base class
-
-| Need | Base class | EF Core required? |
-| --- | --- | --- |
-| Custom routes implemented as `IEndpoint` classes | `Module` | No |
-| Generated CRUD, with optional custom endpoints | `Module<TDbContext>` | Yes |
-
-`Module` defines a route group and composes endpoint implementations with `Include<TEndpoint>()`. `Module<TDbContext>` adds `AddCRUD(...)`; custom endpoints still work the same way.
+> **Native AOT:** the template targets the regular JIT runtime because EF Core's Native AOT support is still experimental. For a Native AOT app, see the Quick Start in the [README](../README.md) and `Samples/AotSmoke`.
 
 ---
 
@@ -59,7 +50,7 @@ Everything lives in a single project:
 - Modules
 - Endpoints (`IEndpoint`)
 - DTOs
-- A `DbContext` only when the module uses generated CRUD
+- Data access (for example a `DbContext` or a repository)
 
 This is the simplest way to get started and matches the Quick Start example.
 
@@ -151,4 +142,4 @@ FastSharp is designed so you can evolve your architecture without changing how m
 
 ## Next step
 
-Use the [README](../README.md) for API setup and CRUD configuration, or start with the template and adapt its module structure to your domain.
+Use the [README](../README.md) for API setup, or start with the template and adapt its module structure to your domain.

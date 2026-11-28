@@ -8,6 +8,6 @@
 - [How to FastSharp](how-to-fastsharp.md)
 - [Modular architecture](architecture.md)
 - [Customization](customization.md)
-- [Validation with FluentValidation](validation.md)
+- [Validation](validation.md)
 - [Assembly scanning](assembly-scanning.md)
 - [Roadmap](roadmap.md)

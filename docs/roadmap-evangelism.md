@@ -9,7 +9,7 @@ Este documento establece la hoja de ruta estratégica para posicionar a **FastSh
 En la actualidad, el desarrollo de MVPs y APIs rápidas en .NET sufre de fricción debido al exceso de código repetitivo (*boilerplate*) y arquitecturas sobrediseñadas en fases tempranas. FastSharp resuelve esto al fusionar la agilidad típica del ecosistema Node.js con el rendimiento y la seguridad del ecosistema .NET 10.
 
 * **Modularidad por Dominio**: Fronteras claras de vertical slices en lugar de capas técnicas.
-* **CRUD Opcional de Alta Velocidad**: Endpoints respaldados por EF Core listos en una sola línea de código.
+* **Endpoints Explícitos**: Cada caso de uso es un `IEndpoint` escrito de forma explícita (por personas o agentes de IA), sin CRUD ni mapeos generados en tiempo de ejecución.
 * **Cero Reflexión en Ejecución**: Uso intensivo de *Source Generators* para garantizar compatibilidad con compilación nativa (AOT) y tiempos de arranque instantáneos.
 
 ---
@@ -47,7 +47,7 @@ graph TD
 * **Auto-Dashboard (/admin)**:
   * Generar de forma dinámica y automática pantallas CRUD en Blazor para cualquier módulo registrado.
   * Diseñar tablas inteligentes con ordenamiento y paginación basados en los metadatos expuestos.
-  * Renderizar formularios con validación del lado del cliente sincronizados con las reglas de FluentValidation del backend.
+  * Renderizar formularios con validación del lado del cliente sincronizados con los errores de validación que devuelven los endpoints.
 
 ### 📍 Hito 3: La Campaña de Difusión y Benchmarks
 *Objetivo: Respaldar las afirmaciones de agilidad con datos de rendimiento y evangelizar en la comunidad.*

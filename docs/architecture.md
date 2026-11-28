@@ -1,4 +1,4 @@
-﻿# Modular architecture
+# Modular architecture
 
 [Back to README](../README.md)
 
@@ -8,7 +8,8 @@
 - [What is a module?](#what-is-a-module)
 - [Differences from traditional Controllers](#differences-from-traditional-controllers)
 - [Relationship with Vertical Slice Architecture](#relationship-with-vertical-slice-architecture)
-- [Example: multiple CRUDs and custom endpoints](#example-multiple-cruds-and-custom-endpoints)
+- [Example: a module with several endpoints](#example-a-module-with-several-endpoints)
+- [Native AOT](#native-aot)
 
 ---
 
@@ -20,9 +21,8 @@ FastSharp does not organize the backend around traditional technical layers (Con
 
 Its main perspective is:
 
-- **Modules** define the route group and the API contract
-- **Endpoints** implement behavior as independent classes
-- **`AddCRUD`** is an optional shortcut for standard REST operations
+- **Modules** define the route group and the conventions its endpoints share
+- **Endpoints** implement behavior as independent classes, one per use case
 
 Each module represents a functional capability of the system and acts as a composition and configuration unit.
 
@@ -30,24 +30,18 @@ The goal is:
 - Reduce friction when creating APIs
 - Keep high cohesion by domain
 - Make project and team scalability easier
+- Run anywhere, including as a Native AOT binary
 
 ---
 
 ## What is a module?
 
-A module represents a specific domain or feature of the system.  
-A module can group **multiple CRUDs** and **custom endpoints** under a single context.
-
-Depending on the scenario, a module can be:
-
-- a **custom-endpoints-only** module using `Module`
-- a **CRUD-enabled** module using `Module<TDbContext>`
+A module represents a specific domain or feature of the system. It groups the **endpoints** of that feature under a single route group.
 
 A module is responsible for:
 - Defining the route group and the module contract
 - Registering endpoints (with `Include<T>()`)
-- Declaring generic CRUDs when needed
-- Configuring HTTP metadata (tags, descriptions, routes)
+- Configuring HTTP metadata and conventions (tags, descriptions, authorization, filters)
 - Acting as a domain boundary
 
 A module **should not**:
@@ -66,7 +60,7 @@ Main differences:
 - It does not handle requests directly
 - It does not define HTTP actions
 - Its responsibility is **composing and configuring endpoints**
-- Actual request behavior is implemented by `IEndpoint` classes or generated CRUD endpoints
+- Actual request behavior is implemented by `IEndpoint` classes
 
 This avoids oversized controllers and promotes a domain-based organization.
 
@@ -74,53 +68,27 @@ This avoids oversized controllers and promotes a domain-based organization.
 
 ## Relationship with Vertical Slice Architecture
 
-FastSharp is inspired by **Vertical Slice Architecture**, but it does not enforce one slice per endpoint.
-
-Instead:
-- It groups multiple related slices within a single domain module
-- It allows CRUDs and custom endpoints to coexist
-- It keeps cohesion without excessively fragmenting the code
-
-This offers a balance between granularity and simplicity.
+FastSharp is inspired by **Vertical Slice Architecture**. Each `IEndpoint` is one slice: one use case with its request, its handler and its response. The module groups the related slices of one domain and gives them a shared route group.
 
 ---
 
-## Modules and endpoints
-
-FastSharp separates structure from behavior:
-
-- `Module` or `Module<TDbContext>` defines the route group, metadata, and endpoint composition
-- `IEndpoint` provides the explicit implementation of a custom route
-- `AddCRUD(...)` provides generated implementations for common REST operations when useful
-
-This means FastSharp should be understood as **modules first, endpoints second, CRUD optional**.
-
----
-
-## Example: multiple CRUDs and custom endpoints
+## Example: a module with several endpoints
 
 ```csharp
 // YourProject/Modules/Inventory/InventoryModule.cs
 using FastSharp.Modules.Core;
-using FastSharp.Modules.Configuration;
-using YourProject.Data;
-using YourProject.Models;
 
-public class InventoryModule : Module<YourDbContext>
+public class InventoryModule : Module
 {
     public InventoryModule()
     {
-        ConfigureModule("/api/inventory", module =>
-        {
-            module.WithTags("Inventory")
-                 .WithDescription("Inventory domain endpoints");
-        });
+        ConfigureModule("/api/inventory", module => module
+            .WithTags("Inventory")
+            .WithDescription("Inventory domain endpoints"));
 
-        // CRUDs for multiple entities
-        AddCRUD<Product, int>("/products");
-        AddCRUD<Category, int>("/categories");
-
-        // Custom endpoints under the same module
+        Include<ListProducts>();
+        Include<GetProduct>();
+        Include<ReceiveStock>();
         Include<CheckStock>();
     }
 }
@@ -129,39 +97,11 @@ public class InventoryModule : Module<YourDbContext>
 In this example:
 
 - the module contract is the `/api/inventory` route group
-- CRUD behavior is added for `Product` and `Category`
-- `CheckStock` is an explicit endpoint implementation included in the same module
+- each use case is an explicit `IEndpoint` implementation
 
-Custom endpoints are mapped on the module route group. For example, if `CheckStock` maps `"/{id}/stock"`, the final route becomes `/api/inventory/{id}/stock`.
+Endpoints are mapped on the module route group. For example, if `CheckStock` maps `"/products/{id}/stock"`, the final route becomes `/api/inventory/products/{id}/stock`.
 
-`ConfigureModule(...)` configures that module group through `IEndpointConventionBuilder`, so it is the place for module-wide metadata and policies. Custom `IEndpoint.Map(RouteGroupBuilder app)` implementations receive the route group when they need to map concrete custom routes.
-
----
-
-## Custom-endpoints-only modules
-
-Not every module needs CRUD or EF Core.
-
-You can also define a plain `Module` and include only explicit `IEndpoint` implementations:
-
-```csharp
-using FastSharp.Modules.Core;
-
-public sealed class HealthModule : Module
-{
-    public HealthModule()
-    {
-        ConfigureModule("/api", group => group.WithTags("Health"));
-        Include<HealthPingEndpoint>();
-    }
-}
-```
-
-This mode is useful for:
-
-- health or ping endpoints
-- utility APIs
-- custom flows that do not need EF Core-backed CRUD
+`ConfigureModule(...)` configures that module group through `IEndpointConventionBuilder`, so it is the place for module-wide metadata and policies. `IEndpoint.Map(RouteGroupBuilder app)` implementations receive the route group to map their concrete routes.
 
 ## Visual representation
 
@@ -169,16 +109,30 @@ This mode is useful for:
 graph TD
     subgraph "Inventory Module"
         D[Module Configuration] -->|Configures| G[Route Group '/api/inventory']
-        
-        G --> C1[CRUD: Products]
-        G --> C2[CRUD: Categories]
-        
-        subgraph "Custom Endpoints"
-            E1[CheckStock Endpoint]
-            E2[AdjustInventory Endpoint]
+
+        subgraph "Endpoints"
+            E1[ListProducts]
+            E2[GetProduct]
+            E3[ReceiveStock]
+            E4[CheckStock]
         end
-        
+
         G --> E1
         G --> E2
+        G --> E3
+        G --> E4
     end
 ```
+
+---
+
+## Native AOT
+
+FastSharp is designed for Native AOT:
+
+- A source generator lists your modules and endpoints at compile time; there is no reflection scanning at runtime.
+- Modules and endpoints are registered with generic calls (`AddTransient<T>()`), so the trimmer keeps their constructors.
+- `FastSharp.Modules` is built with `IsAotCompatible=true` and fails on any trim or AOT warning.
+- CI publishes a sample app with `PublishAot=true`, runs the binary, and calls its endpoints (`eng/aot-smoke.sh`).
+
+Your app still needs a `JsonSerializerContext` that lists its request and response types, because Native AOT has no reflection-based JSON.
