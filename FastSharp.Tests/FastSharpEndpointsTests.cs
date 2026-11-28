@@ -67,7 +67,7 @@ public class FastSharpEndpointsTests
 
         Assert.True(found);
         Assert.NotNull(registry);
-        Assert.Contains(typeof(PingEndpoint), registry!.GetEndpointTypes(typeof(PingEndpoint).Namespace!));
+        Assert.Same(typeof(NoContextModule).Assembly, registry!.Assembly);
     }
 
     [Fact]

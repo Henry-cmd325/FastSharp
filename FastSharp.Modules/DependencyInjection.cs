@@ -13,13 +13,12 @@ public static class DependencyInjection
     /// Registers FastSharp modules, endpoints, and validators from the given assemblies.
     /// </summary>
     /// <param name="services">The service collection to add registrations to.</param>
-    /// <param name="assemblies">The assemblies to scan. Defaults to the calling assembly when none are provided.</param>
+    /// <param name="assemblies">The assemblies to use. Defaults to the application's entry assembly when none are provided.</param>
     public static IServiceCollection AddFastSharpEndpoints(this IServiceCollection services, params Assembly[] assemblies)
     {
         if (assemblies.Length == 0)
         {
-            // If no assemblies are provided, use the calling assembly.
-            assemblies = [Assembly.GetCallingAssembly()];
+            assemblies = [GetEntryAssembly()];
         }
 
         var registeredAssemblies = assemblies.Distinct().ToArray();
@@ -44,7 +43,7 @@ public static class DependencyInjection
     public static void MapFastSharpEndpoints(this IEndpointRouteBuilder app)
     {
         var registration = app.ServiceProvider.GetService<FastSharpAssemblyRegistration>();
-        var assemblies = registration?.Assemblies.ToArray() ?? [Assembly.GetCallingAssembly()];
+        var assemblies = registration?.Assemblies.ToArray() ?? [GetEntryAssembly()];
         MapFastSharpEndpoints(app, assemblies);
     }
 
@@ -58,7 +57,7 @@ public static class DependencyInjection
     {
         if (assemblies.Length == 0)
         {
-            assemblies = [Assembly.GetCallingAssembly()];
+            assemblies = [GetEntryAssembly()];
         }
 
         var distinctAssemblies = assemblies.Distinct().ToArray();
@@ -77,5 +76,13 @@ public static class DependencyInjection
         }
 
         FastSharpLogger.LogCompletedModuleScan(logger);
+    }
+
+    // Assembly.GetCallingAssembly() throws PlatformNotSupportedException under Native AOT,
+    // so the default is the entry assembly (the app that holds Program).
+    private static Assembly GetEntryAssembly()
+    {
+        return Assembly.GetEntryAssembly()
+            ?? throw new InvalidOperationException("FastSharp could not find the entry assembly. Pass the assemblies that contain your modules, for example AddFastSharpEndpoints(typeof(Program).Assembly).");
     }
 }

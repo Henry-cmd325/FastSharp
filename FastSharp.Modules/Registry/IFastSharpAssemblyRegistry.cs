@@ -19,8 +19,4 @@ public interface IFastSharpAssemblyRegistry
     /// <summary>Maps all modules from this assembly onto the application's route builder.</summary>
     /// <param name="app">The application's endpoint route builder.</param>
     void MapEndpoints(IEndpointRouteBuilder app);
-
-    /// <summary>Returns all endpoint types whose namespace starts with <paramref name="namespacePrefix"/>.</summary>
-    /// <param name="namespacePrefix">The namespace prefix to filter by.</param>
-    IReadOnlyList<Type> GetEndpointTypes(string namespacePrefix);
 }

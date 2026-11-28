@@ -50,12 +50,12 @@ public static class FastSharpAssemblyRegistryStore
 /// </summary>
 public static class FastSharpModuleInvoker
 {
-    /// <summary>Resolves <paramref name="moduleType"/> from DI and maps its endpoints onto <paramref name="app"/>.</summary>
+    /// <summary>Resolves <typeparamref name="TModule"/> from DI and maps its endpoints onto <paramref name="app"/>.</summary>
+    /// <typeparam name="TModule">The concrete module type to resolve and invoke.</typeparam>
     /// <param name="app">The application's endpoint route builder.</param>
-    /// <param name="moduleType">The concrete module type to resolve and invoke.</param>
-    public static void Map(IEndpointRouteBuilder app, Type moduleType)
+    public static void Map<TModule>(IEndpointRouteBuilder app) where TModule : IFastModule
     {
-        var module = (IFastModule)app.ServiceProvider.GetRequiredService(moduleType);
+        var module = app.ServiceProvider.GetRequiredService<TModule>();
         module.Map(app);
     }
 }

@@ -8,8 +8,8 @@ namespace FastSharp.Modules.Core;
 /// </summary>
 public abstract class Module : IFastModule
 {
-    /// <summary>The endpoint types registered via <see cref="Include{TEndpoint}"/>.</summary>
-    protected readonly List<Type> _moduleEndpoints = [];
+    // Each included endpoint is resolved through a generic call, so Native AOT keeps its constructor.
+    private readonly List<(string Name, Func<IServiceProvider, IEndpoint> Resolve)> _moduleEndpoints = [];
     /// <summary>Optional configuration action applied to the module's <see cref="RouteGroupBuilder"/> at map time.</summary>
     protected Action<RouteGroupBuilder>? _groupConfiguration;
     /// <summary>The URL prefix for this module's route group. Defaults to <c>"/api"</c>.</summary>
@@ -33,11 +33,10 @@ public abstract class Module : IFastModule
         _groupConfiguration?.Invoke(group);
         using var scope = app.ServiceProvider.CreateScope();
         var provider = scope.ServiceProvider;
-        foreach (var endpointType in _moduleEndpoints)
+        foreach (var (name, resolve) in _moduleEndpoints)
         {
-            FastSharpLogger.LogMappingCustomEndpoint(logger, endpointType.Name, urlPrefix);
-            var endpoint = (IEndpoint)provider.GetRequiredService(endpointType);
-            endpoint.Map(group);
+            FastSharpLogger.LogMappingCustomEndpoint(logger, name, urlPrefix);
+            resolve(provider).Map(group);
         }
     }
 
@@ -62,6 +61,6 @@ public abstract class Module : IFastModule
     /// <typeparam name="TEndpoint">The type of the endpoint to include. Must implement the IEndpoint interface.</typeparam>
     protected void Include<TEndpoint>() where TEndpoint : IEndpoint
     {
-        _moduleEndpoints.Add(typeof(TEndpoint));
+        _moduleEndpoints.Add((typeof(TEndpoint).Name, static provider => provider.GetRequiredService<TEndpoint>()));
     }
 }
