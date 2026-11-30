@@ -20,7 +20,8 @@ builder.Services.AddDbContext<ApiDbContext>(opt =>
         ServerVersion.AutoDetect(builder.Configuration.GetConnectionString("DefaultConnection"))));
 #endif
 
-builder.Services.AddFastSharpEndpoints();
+// Endpoints answer bad input with ValidationProblem; this registers ProblemDetails support.
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -32,6 +33,7 @@ using (var scope = app.Services.CreateScope())
     await dbContext.Database.EnsureCreatedAsync();
 }
 
+// Maps every endpoint group and endpoint that FastSharp found at compile time.
 app.MapFastSharpEndpoints();
 
 // Configure the HTTP request pipeline.

@@ -4,91 +4,68 @@
 
 ## Index
 
-- [Modular architecture](architecture.md)
+- [Architecture](architecture.md)
 - [Validation](validation.md)
 
-FastSharp can be customized at two levels:
+Everything you customize is plain Minimal API code, at two levels:
 
-- **Module level** with `ConfigureModule(...)`: the route prefix and conventions shared by every endpoint in the module
-- **Endpoint level** in `IEndpoint.Map(...)`: plain Minimal API code for each route
+- **Group level**, in an endpoint group's `Map`: the route prefix and the conventions shared by every endpoint in the group
+- **Endpoint level**, in `IEndpoint.Map`: the route, the handler and per-route metadata
 
 ---
 
-# Module level
-
-`ConfigureModule` sets the module's route prefix (use a **leading slash**, e.g. `"/api"`) and receives `IEndpointConventionBuilder`, the common Minimal API convention builder surface for metadata, authorization policies, filters, and similar group-level conventions.
+# Group level
 
 ```csharp
-using FastSharp.Modules.Core;
+namespace MyApp.Api.Features.Products;
 
-public class ProductsModule : Module
+public static class ProductsGroup
 {
-    public ProductsModule()
-    {
-        ConfigureModule("/api", module => module
+    public static RouteGroupBuilder Map(IEndpointRouteBuilder parent) =>
+        parent.MapGroup("/products")
             .WithTags("Products")
-            .WithDescription("Endpoints for managing products in the inventory")
-            .RequireAuthorization());
-
-        Include<ListProducts>();
-        Include<CheckStock>();
-    }
+            .WithDescription("Endpoints for managing products")
+            .RequireAuthorization()
+            .AddEndpointFilter<AuditFilter>();
 }
 ```
 
-The default module prefix is `/api` when you do not call `ConfigureModule(...)`.
+Use a **leading slash** in prefixes. A group's conventions apply to its endpoints and to the groups nested inside it, never to sibling groups.
 
-Do not use `ConfigureModule` to map routes. Routes belong in `IEndpoint.Map(RouteGroupBuilder app)`, where FastSharp passes the module route group.
+Do not map routes in a group. Routes belong in endpoints.
 
 ---
 
 # Endpoint level
 
-## 1) Define the endpoint
-
 ```csharp
-// YourProject/Modules/Products/Endpoints/CheckStock.cs
-using FastSharp.Modules.Core;
+namespace MyApp.Api.Features.Products.CheckStock;
 
-public class CheckStock(ProductStore store) : IEndpoint
+public sealed class CheckStock : IEndpoint
 {
-    public void Map(RouteGroupBuilder group)
-    {
-        group.MapGet("/products/{id:int}/stock", (int id) =>
-            store.Find(id) is { } product ? Results.Ok(product.Quantity) : Results.NotFound())
-        .WithDescription("Returns the stock of one product.");
-    }
+    public static void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/{id:int}/stock", Handle)
+            .WithName("CheckStock")
+            .WithDescription("Returns the stock of one product.");
+
+    private static async Task<Results<Ok<int>, NotFound>> Handle(int id, AppDbContext db, CancellationToken ct) =>
+        await db.Products.FindAsync([id], ct) is { } product
+            ? TypedResults.Ok(product.Quantity)
+            : TypedResults.NotFound();
 }
 ```
 
-Endpoints are created through dependency injection when the module is mapped, so they can take services in their constructor. Services needed per request (such as a `DbContext`) should be handler parameters instead, so each request gets its own instance.
+With `ProductsGroup` above, the final route is `GET /products/{id}/stock`.
 
-## 2) Include it in the module
+Each `MapGet` / `MapPost` returns a `RouteHandlerBuilder`, so the usual Minimal API extensions apply: `WithName`, `WithDescription`, `Produces`, `RequireAuthorization`, `AddEndpointFilter`, and so on. Endpoint-level settings add to the group's conventions.
 
-Register each endpoint explicitly with `Include<T>()`.
-
-```csharp
-public class ProductsModule : Module
-{
-    public ProductsModule()
-    {
-        ConfigureModule("/api", module => module.WithTags("Products"));
-        Include<CheckStock>();
-    }
-}
-```
-
-If the endpoint maps `group.MapGet("/products/{id:int}/stock", ...)` and the module prefix is `ConfigureModule("/api", ...)`, the final route is `GET /api/products/{id}/stock`.
-
-## 3) Per-endpoint metadata
-
-Each `MapGet` / `MapPost` returns a `RouteHandlerBuilder`, so the usual Minimal API extensions apply: `WithName`, `WithDescription`, `Produces`, `RequireAuthorization`, `AddEndpointFilter`, and so on. Endpoint-level settings add to the conventions from `ConfigureModule`.
+Services are **handler parameters**, never constructor parameters: an endpoint has no instance.
 
 ---
 
 # DTOs and mapping
 
-FastSharp does not generate DTOs or map them. Write the DTO next to the endpoint and map it explicitly, for example with a static `From` method:
+FastSharp does not generate DTOs or map them. Write the DTO next to the endpoint (or in the area's `Shared/` namespace when several slices use it) and map it explicitly, for example with a static `From` method:
 
 ```csharp
 public record ProductDto(int Id, string Name, double Price)
@@ -105,4 +82,4 @@ For Native AOT, add every request and response type to your app's `JsonSerialize
 
 # Pagination
 
-`FastSharp.Models` provides `PagedResult<T>` for list endpoints that page their results. Add the concrete type, such as `PagedResult<ProductDto>`, to your `JsonSerializerContext` when you publish with Native AOT.
+FastSharp does not ship a paging type. Write the one your API needs, for example `public sealed record Page<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalItems);`, and add each concrete type, such as `Page<ProductDto>`, to your `JsonSerializerContext` when you publish with Native AOT.

@@ -27,34 +27,34 @@ eng/aot-smoke.sh
 
 ## Architecture
 
-FastSharp is a NuGet library for building ASP.NET Core Minimal APIs organized by **domain modules**. The framing is: **modules first, endpoints second, Native AOT first**. It does not generate CRUD endpoints, mappings or validators.
+FastSharp is a NuGet library for building ASP.NET Core Minimal APIs organized by **namespace**. The framing is: **Minimal APIs, organized by namespace and mapped at compile time; Native AOT first**. It does not generate CRUD endpoints, mappings, validators or paging types.
 
 ### Project layout
 
-- **`FastSharp.Modules`** — core library: `Module` base class, `IEndpoint`, registration and mapping extensions
-- **`FastSharp.Models`** — shared abstractions (`PagedResult<T>`)
-- **`FastSharp.Generators`** — Roslyn source generator that emits a per-assembly `IFastSharpAssemblyRegistry`, used at startup to register and map modules and endpoints without reflection scanning
+- **`FastSharp.Modules`** — core library: `IEndpoint`, `MapFastSharpEndpoints`, and the registry contract used by generated code
+- **`FastSharp.Generators`** — Roslyn source generator that emits a per-assembly `IFastSharpAssemblyRegistry` (found through `[assembly: FastSharpRegistry]`) and the FS001–FS004 diagnostics
 - **`FastSharp.Templates`** — published `dotnet new` template pack; `fastsharp-api` creates a runnable EF Core-backed example with optional Swagger UI
 - **`FastSharp.Tests`** — integration tests using an in-memory test host; all behavior tests live here
 - **`Samples/QuickStart`** — runnable sample app; `Api.http` contains executable sample requests
-- **`Samples/AotSmoke`** — Native AOT app that `eng/aot-smoke.sh` publishes, runs and calls (CI job `aot-smoke`)
-- **`skills/fastsharp`** — agent-neutral scaffolding skill for modules and endpoints
+- **`Samples/AotSmoke`** (+ `Samples/AotSmoke.Library`) — Native AOT app, with endpoints from a second assembly, that `eng/aot-smoke.sh` publishes, runs and calls (CI job `aot-smoke`)
+- **`FastSharp.Tests.ExternalEndpoints`** — class library with endpoints, for multi-assembly tests
+- **`skills/fastsharp`** — agent-neutral scaffolding skill for endpoint groups and endpoints
 
 ### Core model
 
-A **module** (`Module`) defines a route group and composes endpoints:
-- `ConfigureModule("/api/products", ...)` sets the route prefix and group-level conventions
-- `Include<TEndpoint>()` registers an `IEndpoint` implementation on the module's route group
-- Custom `IEndpoint` types implement `Map(RouteGroupBuilder app)` and are the behavioral unit
+- An **endpoint** implements `IEndpoint` with `public static void Map(IEndpointRouteBuilder app)`. It has no instance; services are handler parameters.
+- An **endpoint group** is a static class with `public static RouteGroupBuilder Map(IEndpointRouteBuilder parent)` (plain `MapGroup`). The generator finds it by that shape; there is no attribute or interface.
+- An endpoint maps into the group in its own or the closest enclosing namespace; groups nest the same way; with no group above, it maps at the root. One group per namespace.
 
-**Registration** (`DependencyInjection.cs`):
-- `AddFastSharpEndpoints(assembly)` registers modules and endpoints from one or more assemblies; defaults to the entry assembly. It also calls `AddProblemDetails()`.
-- `MapFastSharpEndpoints()` resolves registered modules and maps their route groups
-- Both methods require the assembly to have a source-generated `IFastSharpAssemblyRegistry`; `FastSharp.Modules` delivers `FastSharp.Generators` as an analyzer. An assembly without a generated registry throws `InvalidOperationException`.
+**Mapping** (`EndpointRouteBuilderExtensions.cs`):
+- `MapFastSharpEndpoints(params Assembly[])` runs each assembly's generated registry; with no arguments it uses the entry assembly. An assembly without a generated registry throws `InvalidOperationException`.
+- Nothing is registered in DI; apps call `AddProblemDetails()` themselves.
+
+**Diagnostics** (`FastSharp.Generators/Diagnostics.cs`): FS001 two groups in a namespace, FS002 near-miss group, FS003 duplicate route, FS004 endpoint that cannot be mapped.
 
 **Native AOT**:
 - `FastSharp.Modules` has `IsAotCompatible=true`; IL2xxx/IL3xxx warnings are errors
-- Generated code and the library register and resolve types through generic calls only
+- Generated code calls every `Map` directly; the registry type is reached through an attribute annotated for the trimmer
 - Verify with `eng/aot-smoke.sh` (publish + run), not only with a build
 
 ### Key conventions
@@ -70,4 +70,4 @@ A **module** (`Module`) defines a route group and composes endpoints:
 - All PRs target `develop`, never `main`; `main` receives only release merges
 - Branch naming: `feat/`, `fix/`, `docs/`, `chore/`, `style/` prefix with kebab-case description
 - Commit format: `type(Scope): short description` (Conventional Commits, imperative mood, English)
-- Allowed scopes: `Modules`, `Models`, `Generators`, `Tests`, `Sample`, `Docs`, `CI`
+- Allowed scopes: `Modules`, `Generators`, `Tests`, `Sample`, `Docs`, `CI`

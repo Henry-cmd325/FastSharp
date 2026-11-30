@@ -25,6 +25,7 @@
   <Folder Name="/Samples/" />
   <Folder Name="/Samples/AotSmoke/">
     <Project Path="Samples/AotSmoke/AotSmoke.csproj" />
+    <Project Path="Samples/AotSmoke.Library/AotSmoke.Library.csproj" />
   </Folder>
   <Folder Name="/Samples/QuickStart/">
     <Project Path="Samples/QuickStart/Api.csproj" />
@@ -33,7 +34,7 @@
     <Project Path="FastSharp.Templates/FastSharp.Templates.csproj" />
   </Folder>
   <Project Path="FastSharp.Generators/FastSharp.Generators.csproj" />
-  <Project Path="FastSharp.Models/FastSharp.Models.csproj" />
   <Project Path="FastSharp.Modules/FastSharp.Modules.csproj" />
   <Project Path="FastSharp.Tests/FastSharp.Tests.csproj" />
+  <Project Path="FastSharp.Tests.ExternalEndpoints/FastSharp.Tests.ExternalEndpoints.csproj" />
 </Solution>

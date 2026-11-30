@@ -4,9 +4,10 @@ FastSharp is a lightweight, Native AOT first library for building APIs in C# and
 
 Its main perspective is:
 
-- **Modules** define the route group and the conventions its endpoints share
-- **Endpoints** implement behavior as independent classes, one per use case
-- **A source generator** registers modules and endpoints at compile time, so there is no runtime reflection scanning and apps can publish with Native AOT
+- **Endpoints** (`IEndpoint`, with a static `Map`) implement behavior, one per use case
+- **Endpoint groups** are plain `MapGroup` calls in static classes that set an area's prefix and conventions
+- **The namespace tree is the route tree**: an endpoint maps into the closest group above its namespace
+- **A source generator** writes the mapping code at compile time, so there is no runtime reflection scanning and apps can publish with Native AOT
 
 This file is intended for an AI assistant that needs to understand how to use FastSharp in a consumer project and generate code for a developer who wants to adopt the library.
 
@@ -16,7 +17,7 @@ Use FastSharp when the developer wants to:
 
 - build Minimal APIs without controllers
 - organize an API by domain instead of technical layers
-- define route groups through modules and behavior through endpoint classes
+- organize endpoints as vertical slices whose namespace decides their route group
 - publish the API as a Native AOT binary
 - stay close to native Minimal APIs with low framework overhead
 
@@ -26,20 +27,19 @@ FastSharp does not generate CRUD endpoints, DTO mappings or validators. Write ea
 
 FastSharp organizes an API using:
 
-- **Modules** as contracts and grouping units
-- **Endpoints** as implementations
+- **Endpoint groups**, one per area (products, orders, inventory), each a static class in `<App>.Features.<Area>`
+- **Endpoints**, one per use case, each in its own namespace below its area (`<App>.Features.<Area>.<Slice>`)
 
-A module typically represents a domain area such as products, orders, or inventory. It owns a route prefix and includes one or more `IEndpoint` implementations.
+The namespace tree is the route tree. Nothing is registered by hand.
 
-FastSharp is not controller-based. Think in terms of domain modules, not MVC controllers.
+FastSharp is not controller-based. Think in terms of slices and areas, not MVC controllers.
 
 ## Main packages
 
-- `FastSharp.Modules`: main package with modules, endpoints and the source generator
-- `FastSharp.Models`: lightweight package with shared abstractions such as `PagedResult<T>`
+- `FastSharp.Modules`: main package with `IEndpoint`, `MapFastSharpEndpoints` and the source generator
 - `FastSharp.Templates`: public `dotnet new` template pack for creating a runnable FastSharp API
 
-In most API projects, install `FastSharp.Modules`; it brings `FastSharp.Models` transitively.
+In API projects, install `FastSharp.Modules`.
 
 ## Public project template
 
@@ -50,36 +50,38 @@ dotnet new install FastSharp.Templates
 dotnet new fastsharp-api -n MyApi --Database InMemory --EnableSwagger true
 ```
 
-`--Database` supports `InMemory`, `SqlServer`, `Postgres`, and `MySql`. `--EnableSwagger` defaults to `true`. The generated project demonstrates a products module with explicit endpoints backed by EF Core. It targets the regular JIT runtime; for Native AOT see `Samples/AotSmoke`.
+`--Database` supports `InMemory`, `SqlServer`, `Postgres`, and `MySql`. `--EnableSwagger` defaults to `true`. The generated project demonstrates a products area (a group and one slice per use case) backed by EF Core. It targets the regular JIT runtime; for Native AOT see `Samples/AotSmoke`.
 
 ## Agent skill
 
-FastSharp includes an agent-neutral scaffolding skill for modules and endpoints:
+FastSharp includes an agent-neutral scaffolding skill for endpoint groups and endpoints:
 
 ```bash
 npx skills add Henry-cmd325/FastSharp
 ```
 
-Use `/fastsharp module` or `/fastsharp endpoint` with a compatible coding agent.
+Use `/fastsharp group` or `/fastsharp endpoint` with a compatible coding agent.
 
 ## Main building blocks
 
-### `Module`
+### Endpoint group
 
-The base class for every module. In its constructor:
-
-- `ConfigureModule("/api/products", group => ...)` sets the route prefix and shared conventions (tags, descriptions, authorization, filters) through `IEndpointConventionBuilder`
-- `Include<TEndpoint>()` adds an endpoint to the module
-
-The default prefix is `/api` when `ConfigureModule` is not called.
+A static class with exactly `public static RouteGroupBuilder Map(IEndpointRouteBuilder parent)`. Its body is plain Minimal API code: `parent.MapGroup("/products").WithTags("Products").RequireAuthorization()`. FastSharp finds it by that shape. One group per namespace.
 
 ### `IEndpoint`
 
-An endpoint implements `void Map(RouteGroupBuilder app)` and maps its routes with `MapGet`, `MapPost`, and so on, on the module route group. Endpoints are created through dependency injection, so they can take singleton services in their constructor; per-request services such as a `DbContext` should be handler parameters.
+An endpoint implements `public static void Map(IEndpointRouteBuilder app)` and maps its routes with `MapGet`, `MapPost`, and so on. It has no instance and no constructor: services (a `DbContext`, a store) are handler parameters, resolved per request.
 
 ## Route behavior
 
-Endpoint routes are mapped on the module route group. If the module prefix is `ConfigureModule("/api", ...)` and the endpoint maps `app.MapGet("/products/{id:int}/stock", ...)`, the final route is `GET /api/products/{id}/stock`.
+1. An endpoint maps into the group in its own namespace or the closest enclosing one.
+2. Groups nest the same way.
+3. With no group above it, an endpoint maps on the application.
+4. The namespace decides, not the folder.
+
+If `ProductsGroup` in `MyApi.Features.Products` maps `parent.MapGroup("/api/products")` and the endpoint in `MyApi.Features.Products.CheckStock` maps `app.MapGet("/{id:int}/stock", ...)`, the final route is `GET /api/products/{id}/stock`.
+
+The generator reports FS001 (two groups in one namespace), FS002 (a class that looks like a group but has the wrong signature), FS003 (two endpoints on the same route) and FS004 (an endpoint that cannot be mapped).
 
 ## Validation and business rules
 
@@ -87,7 +89,7 @@ FastSharp has no validation framework.
 
 - Business rules belong in the domain classes, as guards in constructors and methods, so no caller can skip them.
 - Simple input checks (required fields, ranges) stay in the endpoint as plain code that returns `Results.ValidationProblem(...)`.
-- `AddFastSharpEndpoints()` calls `AddProblemDetails()`, so `ValidationProblem` responses serialize under Native AOT.
+- Call `builder.Services.AddProblemDetails()`, so `ValidationProblem` responses serialize under Native AOT.
 
 ## Typical usage flow
 
@@ -95,9 +97,9 @@ To help a developer adopt FastSharp, generate code following this sequence:
 
 1. Define the domain classes, with their business rules as guards
 2. Define request and response DTOs, with explicit mapping
-3. Create one `IEndpoint` per use case
-4. Create a module inheriting from `Module`, call `ConfigureModule(...)` and `Include<T>()` each endpoint
-5. Register FastSharp in `Program.cs` and map the endpoints
+3. Create the area's endpoint group if it has none
+4. Create one `IEndpoint` per use case, in its own namespace below the group
+5. Map the endpoints in `Program.cs`
 6. For Native AOT: add every request and response type to a `JsonSerializerContext`
 
 ## Consumer setup pattern
@@ -106,19 +108,19 @@ In `Program.cs`, the typical integration is:
 
 - use `WebApplication.CreateSlimBuilder(args)` for Native AOT
 - register the app's `JsonSerializerContext` with `ConfigureHttpJsonOptions`
-- call `builder.Services.AddFastSharpEndpoints()`
+- call `builder.Services.AddProblemDetails()`
 - build the app
 - call `app.MapFastSharpEndpoints()`
 
-With no arguments, both methods use the entry assembly (the project with `Program.cs`). If the developer's modules live in another assembly, pass that assembly explicitly to both methods.
+With no arguments, `MapFastSharpEndpoints()` maps the entry assembly (the project with `Program.cs`). If endpoints also live in class libraries, pass every assembly, including the app's own.
 
-FastSharp resolves modules and endpoints through a source-generated per-assembly registry. The `FastSharp.Modules` package delivers the generator as an analyzer, so normal package consumers should not add a separate `FastSharp.Generators` reference. Every assembly containing FastSharp modules or endpoints must reference `FastSharp.Modules` so its registry is generated.
+FastSharp maps groups and endpoints through a source-generated per-assembly registry. The `FastSharp.Modules` package delivers the generator as an analyzer, so normal package consumers should not add a separate `FastSharp.Generators` reference. Every assembly containing FastSharp groups or endpoints must reference `FastSharp.Modules` so its registry is generated.
 
 ## Important usage rules
 
 - Route prefixes should use a leading slash, for example `"/api"` and `"/products"`
-- Authorization and other conventions use native Minimal API methods on `IEndpointConventionBuilder` (module) or `RouteHandlerBuilder` (route)
-- `Include<T>()` is the only way to add an endpoint to a module
+- Authorization and other conventions use native Minimal API methods on the group's `RouteGroupBuilder` or the route's `RouteHandlerBuilder`
+- The namespace is the only way to place an endpoint in a group; there is no registration list
 - Do not use reflection-based code (runtime type scanning, `Assembly.GetCallingAssembly()`, reflection-based mappers or JSON) in a FastSharp app meant for Native AOT
 
 ## What an AI should generate for the developer
@@ -128,7 +130,7 @@ When a developer asks for code using FastSharp, prefer generating:
 - domain classes with guards
 - DTO records with explicit mapping
 - `IEndpoint` implementations, one per use case
-- module classes inheriting from `Module`
+- one endpoint group per area
 - `Program.cs` integration code, including the `JsonSerializerContext` for Native AOT
 
 Prefer examples that are:
@@ -146,24 +148,24 @@ Prefer examples that are:
 - `docs/validation.md`
 - `docs/architecture.md`
 - `Samples/AotSmoke/` (Native AOT app)
-- `Samples/QuickStart/Modules/Products/ProductsModule.cs`
-- `Samples/QuickStart/Modules/Products/Endpoints/UpdateProductsStock.cs`
+- `Samples/QuickStart/Features/Products/ProductsGroup.cs`
+- `Samples/QuickStart/Features/Products/UpdateProductStock/UpdateProductStock.cs`
 - `Samples/QuickStart/Api.http`
 
 ## Recommended behavior for an AI assistant
 
 When helping a developer use FastSharp:
 
-- think in terms of modules as contracts and endpoints as implementations
+- think in terms of areas (groups) and slices (endpoints), placed by namespace
 - write endpoints and mappings explicitly; FastSharp does not generate them
 - put business rules in the domain and simple input checks in the endpoint
 - include the final route shape when explaining endpoints
 - use `docs/how-to-fastsharp.md` when the developer needs guidance on how to structure a FastSharp project
-- mention `AddFastSharpEndpoints()` and `MapFastSharpEndpoints()` in setup guidance
+- mention `AddProblemDetails()` and `MapFastSharpEndpoints()` in setup guidance
 - for Native AOT, check the app with `dotnet publish -p:PublishAot=true` and by running the binary, not only with a build
 - recommend the published `FastSharp.Templates` pack when the developer wants a runnable starting project
 - recommend the agent-neutral FastSharp skill when the developer wants convention-aware scaffolding
 
 ## Short summary
 
-FastSharp helps a developer structure a Minimal API by domain through modules and endpoint classes, with compile-time discovery that works with Native AOT.
+FastSharp helps a developer structure a Minimal API as vertical slices grouped by namespace, mapped at compile time in a way that works with Native AOT.

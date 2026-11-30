@@ -41,7 +41,6 @@ public class TemplateTestFixture : IDisposable
 
         // Pack private source copies so tests never modify tracked files or shared build output.
         var versionProperties = $"/p:Version={Version} /p:PackageVersion={PackageVersion}";
-        RunCommand("dotnet", $"pack FastSharp.Models/FastSharp.Models.csproj -c Release -o \"{TempArtifactsDir}\" {versionProperties}", TempSourceDir, EnvironmentVariables);
         RunCommand("dotnet", $"pack FastSharp.Modules/FastSharp.Modules.csproj -c Release -o \"{TempArtifactsDir}\" {versionProperties}", TempSourceDir, EnvironmentVariables);
 
         RunCommand("dotnet", $"pack FastSharp.Templates/FastSharp.Templates.csproj -c Release -o \"{TempArtifactsDir}\" {versionProperties}", TempSourceDir, EnvironmentVariables);
@@ -77,7 +76,7 @@ public class TemplateTestFixture : IDisposable
 
     private void CopyPackSources()
     {
-        foreach (var directoryName in new[] { "FastSharp.Models", "FastSharp.Generators", "FastSharp.Modules", "FastSharp.Templates" })
+        foreach (var directoryName in new[] { "FastSharp.Generators", "FastSharp.Modules", "FastSharp.Templates" })
         {
             CopyDirectory(Path.Combine(RepoRootDir, directoryName), Path.Combine(TempSourceDir, directoryName));
         }
@@ -92,15 +91,9 @@ public class TemplateTestFixture : IDisposable
     {
         var modulesPackagePath = Path.Combine(TempArtifactsDir, $"FastSharp.Modules.{PackageVersion}.nupkg");
         using var modulesPackage = ZipFile.OpenRead(modulesPackagePath);
-        var nuspec = modulesPackage.GetEntry("FastSharp.Modules.nuspec")
-            ?? throw new InvalidOperationException("The packed FastSharp.Modules nuspec is missing.");
-        using var reader = new StreamReader(nuspec.Open());
-        var nuspecContent = reader.ReadToEnd();
-
-        if (!nuspecContent.Contains("FastSharp.Models", StringComparison.Ordinal) ||
-            !nuspecContent.Contains(PackageVersion, StringComparison.Ordinal))
+        if (modulesPackage.GetEntry("analyzers/dotnet/cs/FastSharp.Generators.dll") is null)
         {
-            throw new InvalidOperationException("The packed FastSharp.Modules package does not depend on the fixture's FastSharp.Models version.");
+            throw new InvalidOperationException("The packed FastSharp.Modules package does not carry the FastSharp source generator.");
         }
 
         var templatesPackagePath = Path.Combine(TempArtifactsDir, $"FastSharp.Templates.{PackageVersion}.nupkg");

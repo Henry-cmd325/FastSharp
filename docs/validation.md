@@ -35,37 +35,36 @@ public class Product
 Simple checks on the request shape (a required field, a range, a maximum length) stay in the endpoint as plain code. Return `Results.ValidationProblem(...)` so clients get a standard `400 Bad Request` with an `errors` object.
 
 ```csharp
-public sealed class UpdateProductsStock(ApiDbContext db) : IEndpoint
+public sealed record UpdateProductStockRequest(int Quantity);
+
+public sealed class UpdateProductStock : IEndpoint
 {
-    public record UpdateProductStock(int Quantity);
+    public static void Map(IEndpointRouteBuilder app) => app.MapPost("/{id:int}/stock", Handle);
 
-    public void Map(RouteGroupBuilder app)
+    private static async Task<IResult> Handle(int id, UpdateProductStockRequest request, ApiDbContext db, CancellationToken ct)
     {
-        app.MapPost("/products/{id:int}/stock", async (int id, UpdateProductStock request) =>
+        if (request.Quantity == 0)
         {
-            if (request.Quantity == 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["Quantity"] = ["Quantity cannot be 0."]
-                });
-            }
+                ["Quantity"] = ["Quantity cannot be 0."]
+            });
+        }
 
-            var product = await db.Products.FindAsync(id);
-            if (product is null) return Results.NotFound();
+        var product = await db.Products.FindAsync([id], ct);
+        if (product is null) return Results.NotFound();
 
-            try
-            {
-                product.AddQuantity(request.Quantity); // the domain guard
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = [ex.Message] });
-            }
+        try
+        {
+            product.AddQuantity(request.Quantity); // the domain guard
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = [ex.Message] });
+        }
 
-            await db.SaveChangesAsync();
-            return Results.NoContent();
-        });
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 }
 ```
@@ -84,7 +83,7 @@ The response for an invalid request:
 
 ## Native AOT
 
-`AddFastSharpEndpoints()` calls `AddProblemDetails()`. That registers the framework's JSON metadata for `ProblemDetails`, so `ValidationProblem` responses serialize under Native AOT even when your `JsonSerializerContext` does not list them.
+Call `builder.Services.AddProblemDetails()` in `Program.cs`. That registers the framework's JSON metadata for `ProblemDetails`, so `ValidationProblem` responses serialize under Native AOT even when your `JsonSerializerContext` does not list them. Without it, a `ValidationProblem` returns `500` under Native AOT.
 
 ## Why FastSharp no longer integrates FluentValidation
 
@@ -93,4 +92,4 @@ Earlier versions offered `WithValidation<T>()` with FluentValidation and registe
 ## Example in this repository
 
 - `Samples/QuickStart/Context/Models/Product.cs` (domain guard)
-- `Samples/QuickStart/Modules/Products/Endpoints/CreateProduct.cs` and `UpdateProductsStock.cs` (input checks)
+- `Samples/QuickStart/Features/Products/CreateProduct/CreateProduct.cs` and `UpdateProductStock/UpdateProductStock.cs` (input checks)

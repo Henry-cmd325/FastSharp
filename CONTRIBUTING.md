@@ -76,7 +76,6 @@ Use a scope when the change is localized. Omit the scope for cross-cutting chang
 | Scope | When to use |
 |-------|-------------|
 | `Modules` | `FastSharp.Modules` core library |
-| `Models` | `FastSharp.Models` |
 | `Generators` | `FastSharp.Generators` |
 | `Tests` | `FastSharp.Tests` |
 | `Sample` | `Samples/QuickStart` |
@@ -135,10 +134,10 @@ Suggested pull request description:
 Follow the conventions already used in this repository:
 
 - Write code comments and XML documentation in English
-- Frame FastSharp as **modules first, endpoints second, Native AOT first**
-- Keep the library free of runtime reflection: register types with generic calls, not `System.Type` values
+- Frame FastSharp as **Minimal APIs, organized by namespace and mapped at compile time; Native AOT first**
+- Keep the library free of runtime reflection: generated code calls every `Map` directly
 - Use leading slashes on route prefixes (`"/api"`, `"/products"`)
-- Register custom endpoints with `Include<T>()` only
+- Never add registration lists: the namespace places an endpoint in its group
 - Prefer minimal, focused diffs over broad refactors
 - Keep the project licensed under Apache 2.0 (`LICENSE`)
 
