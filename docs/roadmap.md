@@ -8,26 +8,27 @@
 
 # FastSharp 1.0 Minimum Viable Product (MVP)
 
-- [x] DTOs in generated CRUD endpoints
-- [x] FluentValidation integration for custom endpoints
-- [x] Structured logging for module mapping and CRUD operations
+- [x] Structured logging for module mapping
+- [x] Native AOT: source-generated discovery, `IsAotCompatible` library, AOT smoke test in CI
 - [x] Basic `dotnet new` API template (`fastsharp-api`)
 - [ ] Filtering (optional)
 
 # 🚀 FastSharp Framework Roadmap
 
-FastSharp is a lightweight .NET 10 library for domain modules and endpoint implementations. EF Core CRUD generation is available when a module needs it, but is optional.
+FastSharp is a lightweight, Native AOT first .NET 10 library that maps Minimal API endpoints by namespace at compile time. Generated CRUD, Mapster mapping and the FluentValidation integration were removed: AI agents write explicit endpoints and mappings, and business rules live in the domain.
 
 ---
 
 ## 🏗️ Phase 1: Modular Core
 
-*Goal: Keep modules as route-group contracts and endpoints as independent implementations.*
+*Goal: Endpoints as independent slices, grouped by namespace into plain `MapGroup` groups.*
 
-- [x] Module and `IEndpoint` discovery and mapping
-- [x] Custom-endpoint-only `Module` support
-- [x] EF Core-backed `Module<TDbContext>` CRUD support
-- [ ] Per-module dependency registration for reusable module packages
+- [x] `IEndpoint` discovery and mapping
+- [x] Namespace-based endpoint groups (replace `Module` and `Include<T>()`)
+- [x] Build-time diagnostics FS001–FS004 (group per namespace, group signature, duplicate routes, unmappable endpoints)
+- [x] Native AOT safe registration (generic, source-generated; no runtime scanning)
+- [ ] Native AOT `fastsharp-api` template (pending a data access choice; EF Core AOT is experimental)
+- [ ] Per-area dependency registration for reusable endpoint packages
 
 ## 🛠️ Phase 2: DX Refinement
 
@@ -37,21 +38,21 @@ FastSharp is a lightweight .NET 10 library for domain modules and endpoint imple
   - Standardize the use of `internal` modifiers for services to prevent cross-module leakage.
   - Document the "Public API / Internal Implementation" pattern for module creators.
 - [ ] **Fluent Endpoint Mapping**:
-  - Enhance `MapFastSharpEndpoints` to support automatic Metadata generation (Tags, Security, and Validation) based on module context.
+  - Generate a route map file (every group and endpoint) for review.
 - [ ] **Error Messaging &amp; Diagnostics**:
-  - Implement clear startup diagnostics to alert developers if a module dependency is missing.
+  - Implement clear startup diagnostics to alert developers if a service an endpoint needs is missing.
 
 ## 🖥️ Phase 3: GenUIModule (Automated Admin Panel)
 
 *Goal: Provide immediate visual value by generating a Blazor-based backoffice from API metadata.*
 
 - [ ] **Metadata Extraction Engine**:
-  - Create a reflection utility to "read" `IEndpoint` definitions and their associated DTOs/Records.
+  - Read `IEndpoint` definitions and their DTOs/Records from source-generated metadata (no runtime reflection, to stay AOT-safe).
 - [ ] **Dynamic Blazor Components**:
   - Develop generic UI components (DataGrids, Auto-Forms) that adapt to the discovered metadata.
 - [ ] **Zero-Code Admin Dashboard**:
   - Launch `/admin` dashboard that automatically builds CRUD interfaces for any registered module.
-  - Integrate with FluentValidation to provide real-time client-side feedback in generated forms.
+  - Surface validation problems returned by endpoints as real-time feedback in generated forms.
 
 ## 📦 Phase 4: Packaging &amp; Ecosystem
 

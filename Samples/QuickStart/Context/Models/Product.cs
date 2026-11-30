@@ -1,8 +1,6 @@
-using FastSharp.Models;
-
 namespace Api.Context.Models;
 
-public partial class Product : IModel<int>
+public class Product
 {
     public int Id { get; set; }
 
@@ -12,7 +10,17 @@ public partial class Product : IModel<int>
 
     public string Description { get; set; } = null!;
 
-    public int Quantity { get; set; }
+    public int Quantity { get; private set; }
 
-    public void AddQuantity(int quantity) => Quantity += quantity;
+    /// <summary>Adds or removes stock. Business rules live in the domain, so no caller can skip them.</summary>
+    /// <exception cref="InvalidOperationException">The change would leave the stock below zero.</exception>
+    public void AddQuantity(int quantity)
+    {
+        if (Quantity + quantity < 0)
+        {
+            throw new InvalidOperationException($"Stock cannot go below zero. Current stock: {Quantity}.");
+        }
+
+        Quantity += quantity;
+    }
 }

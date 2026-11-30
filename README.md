@@ -5,10 +5,9 @@
 [![Publish NuGet packages](https://github.com/Henry-cmd325/FastSharp/actions/workflows/nuget-publish.yml/badge.svg)](https://github.com/Henry-cmd325/FastSharp/actions/workflows/nuget-publish.yml)
 [![Stars](https://img.shields.io/github/stars/Henry-cmd325/FastSharp?logo=github&style=flat)](https://github.com/Henry-cmd325/FastSharp)
 
-**FastSharp** is a lightweight library for building APIs in C# and ASP.NET Core (Minimal APIs).
+**FastSharp** is a lightweight library for building APIs in C# and ASP.NET Core (Minimal APIs): **Minimal APIs, organized by namespace and mapped at compile time.**
 
-It organizes your application using **Modules (contracts)** and **Endpoints (implementations)**, so you can structure your API by domain instead of technical layers.  
-You can also generate full CRUD endpoints in one line — but that's optional.
+You write endpoints, one per use case, and plain `MapGroup` groups. The namespace of each endpoint decides which group it belongs to, so the namespace tree of your code is the route tree of your API. FastSharp is **Native AOT first**: a source generator writes all the mapping code at compile time, so there is no reflection scanning at runtime and apps publish with `PublishAot=true` and no trim warnings.
 
 ---
 
@@ -16,22 +15,18 @@ You can also generate full CRUD endpoints in one line — but that's optional.
 
 Minimal APIs are flexible, but as your project grows they often become:
 
-- Repetitive  
-- Unstructured  
-- Hard to scale  
+- Repetitive
+- Unstructured
+- Hard to scale
 
 FastSharp solves this with a simple model:
 
-- **Modules** → define the route group and API contract  
-- **Endpoints (`IEndpoint`)** → implement behavior as independent classes  
-- **`AddCRUD`** → optional shortcut for standard REST operations  
+- **Endpoints (`IEndpoint`)** → one use case each, with a static `Map` method and no constructor
+- **Endpoint groups** → plain `MapGroup` calls that set the prefix and conventions of an area
+- **Namespaces** → decide which group each endpoint goes into; nothing to register by hand
+- **A source generator** → maps everything at compile time and reports mistakes (such as two endpoints on one route) as build errors
 
-```csharp
-// Inside a module constructor, one call maps 5 REST endpoints backed by EF Core
-AddCRUD<Product, int>("/products");
-```
-
-No controllers. No repetition. Just modules organized by domain.
+No controllers. No registration lists. No runtime scanning.
 
 ---
 
@@ -46,7 +41,7 @@ cd MyApi
 dotnet run
 ```
 
-The `fastsharp-api` template scaffolds an EF Core-backed example with generated CRUD, custom `IEndpoint` implementations, validation, and a selectable provider (`InMemory`, `SqlServer`, `Postgres`, or `MySql`). FastSharp itself keeps CRUD optional.
+The `fastsharp-api` template scaffolds an EF Core-backed products area (a `ProductsGroup` and one slice per use case) and a selectable provider (`InMemory`, `SqlServer`, `Postgres`, or `MySql`).
 
 Or add FastSharp to an existing Minimal API project:
 
@@ -54,14 +49,15 @@ Or add FastSharp to an existing Minimal API project:
 dotnet add package FastSharp.Modules
 ```
 
-`FastSharp.Modules` is the core package and brings `FastSharp.Models` transitively. Add `FastSharp.Models` directly only when a project needs shared abstractions such as `IModel<TKey>` or `PagedResult<T>` without the module and endpoint framework.
+`FastSharp.Modules` is the core package. It includes the source generator, so you do not add a separate generator reference.
 
 ⚠️ FastSharp is currently in **beta**. APIs may change between versions.
+
 ---
 
 ## Agent Skill
 
-FastSharp includes an agent skill for scaffolding common module work while keeping project conventions visible.
+FastSharp includes an agent skill for scaffolding endpoint groups and endpoints while keeping project conventions visible.
 
 Install it from this repository with the Skills CLI:
 
@@ -72,197 +68,92 @@ npx skills add Henry-cmd325/FastSharp
 Use it with:
 
 ```text
-/fastsharp module
-/fastsharp crud
+/fastsharp group
 /fastsharp endpoint
-/fastsharp validation
 ```
-
-The skill helps scaffold modules, optional CRUD registrations, custom endpoints, and validation while checking FastSharp route, `AddCRUD`, assembly scanning, and documentation language conventions.
 
 ---
 
-## EF Core CRUD Quick Start
+## Quick Start
 
-The minimum setup is **four code files** (steps 2–5 below) plus package restore. This example uses an in-memory database so you can run it immediately.
-
-> 🧠 **Need help choosing a project structure?** See [How to FastSharp](docs/how-to-fastsharp.md) for the recommended ways to organize a FastSharp application as it grows.
-
-**1. Install the dependencies**
-```bash
-dotnet add package FastSharp.Modules
-dotnet add package Microsoft.EntityFrameworkCore.InMemory
-```
-
-**2. Your model**
+**1. An endpoint group**
 
 ```csharp
-// Models/Product.cs
-using FastSharp.Models;
+// Features/Products/ProductsGroup.cs
+namespace MyApi.Features.Products;
 
-public class Product
+public static class ProductsGroup
 {
-    public int Id { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public decimal Price { get; set; }
+    // Prefix and conventions shared by every endpoint in this namespace and below.
+    public static RouteGroupBuilder Map(IEndpointRouteBuilder parent) =>
+        parent.MapGroup("/api/products").WithTags("Products");
 }
 ```
 
-**3. Your DbContext**
+**2. An endpoint**
 
 ```csharp
-// Data/ApiDbContext.cs
-using Microsoft.EntityFrameworkCore;
-
-public class ApiDbContext : DbContext
-{
-    public ApiDbContext(DbContextOptions<ApiDbContext> options) : base(options) { }
-    public DbSet<Product> Products => Set<Product>();
-}
-```
-
-**4. Your module**
-
-```csharp
-// Modules/Products/ProductsModule.cs
-using yourproject.Context;
-using yourproject.Context.Models;
-using yourproject.Modules.Products.Dtos;
-using yourproject.Modules.Products.Endpoints;
-using FastSharp.Modules.Core;
-using FastSharp.Modules.Configuration;
-
-namespace yourproject.Modules.Products;
-
-public class ProductsModule : Module<ApiDbContext>
-{
-    public ProductsModule()
-    {
-        // ConfigureModule exposes the common Minimal API convention builder surface
-        // for module-level metadata and policies.
-        ConfigureModule("/api", opt => opt
-            .WithTags("Products")
-            .WithDescription("Endpoints of products module")
-        );
-
-        // Use a manual Id selector for entities that do not implement IModel<int>.
-        AddCRUD<Product, int>("/products/alternative", p => p.Id, crud =>
-        {
-            crud.DisableEndpoint(GenericEndpoint.GetList);
-            
-            crud.GetList<ProductDto>((endpoint) => endpoint
-                .WithDescription("Retrieves a list of products (use ?page and ?pageSize for pagination)")
-                .WithTags("GetList")
-            );
-
-            crud.Create<ProductRequest, ProductDto>((endpoint) => endpoint
-                .WithDescription("Creates a new product")
-                .WithTags("Create")
-            );
-        });
-
-        // Declare custom endpoints for this module (implemented via IEndpoint)
-        Include<CheckProductStock>();
-    }
-}
-
-```
-
-`ConfigureModule` configures the module route group through `IEndpointConventionBuilder`, which is the shared Minimal API surface for metadata, authorization policies, filters, and other endpoint conventions. Custom endpoint implementations still receive a `RouteGroupBuilder` in `IEndpoint.Map(...)` because they map the actual routes inside the module group.
-
-**5. Custom Endpoint**
-
-```csharp
-public class CheckProductStock : IEndpoint
-{
-    public void Map(RouteGroupBuilder app)
-    {
-        app.MapGet("/{id}/stock", async ([FromRoute] int id) =>
-        {
-            return Results.Ok($"Checking stock for product {id}");
-        })
-        .WithTags("Stock");
-    }
-}
-```
-
-**6. Program.cs**
-
-```csharp
+// Features/Products/GetProduct/GetProduct.cs
 using FastSharp.Modules;
-using FastSharp.Modules.Core;
-using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args);
+namespace MyApi.Features.Products.GetProduct;
 
-builder.Services.AddDbContext<ApiDbContext>(opt =>
-    opt.UseInMemoryDatabase("fastsharp-demo"));
+public sealed record ProductDto(int Id, string Name);
 
-builder.Services.AddFastSharpEndpoints();
-builder.Services.AddOpenApi();
+public sealed class GetProduct : IEndpoint
+{
+    public static void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/{id:int}", (int id, ProductStore store) =>
+            store.Find(id) is { } product
+                ? Results.Ok(new ProductDto(product.Id, product.Name))
+                : Results.NotFound());
+}
+```
+
+`GetProduct` lives in a namespace below `ProductsGroup`, so it maps inside that group: `GET /api/products/{id}`. There is nothing to register. `Map` is static, so endpoints take their services as handler parameters, resolved for each request.
+
+**3. Program.cs (Native AOT)**
+
+```csharp
+using System.Text.Json.Serialization;
+using FastSharp.Modules;
+
+var builder = WebApplication.CreateSlimBuilder(args);
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default));
+builder.Services.AddProblemDetails();
+builder.Services.AddSingleton<ProductStore>();
 
 var app = builder.Build();
 app.MapFastSharpEndpoints();
-app.MapOpenApi();
 app.Run();
+
+// Native AOT has no reflection-based JSON: list every request and response type here.
+[JsonSerializable(typeof(ProductDto))]
+internal partial class AppJsonContext : JsonSerializerContext;
 ```
 
-Run the project and open `/openapi/v1.json` — you'll see the generated CRUD endpoints for `/api/products/alternative` plus any custom endpoints you include in the module.
+And in the project file:
 
+```xml
+<PublishAot>true</PublishAot>
+```
 
-## What does `AddCRUD` generate?
+`AddProblemDetails()` lets `Results.ValidationProblem(...)` responses serialize under Native AOT without extra setup.
 
-| Method | Route | Description |
-|--------|-------|-------------|
-| `GET` | `/api/products/alternative` | List, capped at the default max page size (add `?page=1&pageSize=10` for paginated results) |
-| `GET` | `/api/products/alternative/{id}` | Get by ID |
-| `POST` | `/api/products/alternative` | Create |
-| `PUT` | `/api/products/alternative/{id}` | Update |
-| `DELETE` | `/api/products/alternative/{id}` | Delete |
-
-Paths use the module prefix from `ConfigureModule` (these examples use `/api`) plus the `AddCRUD` route prefix (here, `/products/alternative`). **Convention:** pass a leading slash on every path you own (`ConfigureModule`, `AddCRUD`, and custom `MapGet` / `MapPost` templates) so routes stay consistent across modules and the library.
+> **More than one assembly:** With no arguments, `MapFastSharpEndpoints()` maps the app's **entry assembly** (the project that contains `Program.cs`). If endpoints also live in class libraries, list every assembly, for example `MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. See [Mapping more than one assembly](docs/assembly-scanning.md).
 
 ---
 
-## 🧠 Usage Modes
+## Validation and business rules
 
-Choose the module base class for the behavior you need:
+FastSharp does not ship a validation framework.
 
-| Need | Use |
-| --- | --- |
-| Custom routes only; no EF Core dependency | `Module` + `Include<TEndpoint>()` |
-| Generated CRUD, optionally with custom routes | `Module<TDbContext>` + `AddCRUD(...)` |
+- **Business rules** belong in the domain, as guards in constructors and methods (for example, "stock cannot go below zero"). No caller can skip them.
+- **Simple input checks** (a required field, a range) stay at the API edge as plain code in the endpoint, returning `Results.ValidationProblem(...)`.
 
-**Custom endpoints only**
-
-```csharp
-public sealed class HealthModule : Module
-{
-    public HealthModule()
-    {
-        ConfigureModule("/api", module => module.WithTags("Health"));
-        Include<HealthEndpoint>();
-    }
-}
-```
-
-`HealthEndpoint` implements `IEndpoint` and maps its routes on `/api`. This mode does not require a `DbContext` or Entity Framework Core.
-
-**EF Core CRUD, with optional custom endpoints**
-
-```csharp
-public sealed class ProductsModule : Module<ApiDbContext>
-{
-    public ProductsModule()
-    {
-        ConfigureModule("/api", module => module.WithTags("Products"));
-        AddCRUD<Product, int>("/products");
-        Include<CheckProductStock>();
-    }
-}
-```
-
-`AddCRUD` is available only on `Module<TDbContext>` and uses its EF Core `DbContext`. `IEndpoint` implementations remain independent behavior classes in either module type.
+See [Validation](docs/validation.md).
 
 ---
 
@@ -270,173 +161,74 @@ public sealed class ProductsModule : Module<ApiDbContext>
 
 FastEndpoints focuses on building endpoints with a structured, opinionated approach.
 
-FastSharp focuses on organizing APIs by domain:
+FastSharp focuses on organizing APIs by namespace, with as little framework as possible:
 
-- **Modules (domains) as first-class units**  
-- **Endpoints (`IEndpoint`) as implementations inside a module**  
-- **Optional CRUD generation** for common cases  
-- **Closer to Minimal APIs**, with less framework overhead  
+- **Namespaces decide the route tree**; groups are plain `MapGroup` calls
+- **Endpoints (`IEndpoint`)** are plain Minimal API handlers, one per use case
+- **Native AOT first**, with compile-time mapping and build-time checks
+- **Closer to Minimal APIs**, with less framework overhead
 
 **When to choose each:**
 
-- Choose **FastEndpoints** if you want a more opinionated endpoint-centric framework with built-in pipeline features.  
-- Choose **FastSharp** if you prefer explicit modular architecture with lightweight abstractions and domain-oriented organization.
-
----
-
-## Configuration
-
-**Disable specific endpoints**
-
-```csharp
-AddCRUD<Product, int>("/products", crud =>
-{
-    crud.DisableEndpoint(GenericEndpoint.GetList);
-});
-```
-
-**Use DTOs**
-
-```csharp
-AddCRUD<Product, int>("/products", crud =>
-{
-    crud.Update<ProductDto>();
-    // Or apply DTOs to all endpoints:
-    // crud.ConfigureAll<ProductDto>();
-});
-```
-
-**Add metadata for OpenAPI**
-
-```csharp
-AddCRUD<Product, int>("/products", crud =>
-{
-    crud.Get(endpoint =>
-        endpoint.WithDescription("Get a product by its unique identifier"));
-});
-```
-
-**Validate custom endpoint requests with FluentValidation**
-
-Define your validator and apply `WithValidation<T>()` to the route handler.
-
-```csharp
-using FastSharp.Modules.Core;
-using FluentValidation;
-
-public record UpdateProductStock(int Id, int Quantity);
-
-public sealed class UpdateProductStockValidator : AbstractValidator<UpdateProductStock>
-{
-    public UpdateProductStockValidator()
-    {
-        RuleFor(x => x.Id).GreaterThan(0);
-        RuleFor(x => x.Quantity).NotEqual(0);
-    }
-}
-
-public sealed class UpdateProductsStock : IEndpoint
-{
-    public void Map(RouteGroupBuilder app)
-    {
-        app.MapPost("/products/update-stock", (UpdateProductStock request) => Results.NoContent())
-            .WithValidation<UpdateProductStock>();
-    }
-}
-```
-
-If no `IValidator<T>` is registered for the request type, the validation filter does nothing and the endpoint continues normally. Validators in assemblies passed to `AddFastSharpEndpoints(...)` are registered automatically through FluentValidation assembly scanning. See [Validation with FluentValidation](docs/validation.md).
-
-**Add custom endpoints to the same module**
-
-```csharp
-public ProductsModule()
-{
-    ConfigureModule("/api", module => module.WithTags("Products"));
-    AddCRUD<Product, int>("/products");
-
-    Include<CheckProductStock>();
-}
-```
-
-```csharp
-public class CheckProductStock : IEndpoint
-{
-    public void Map(RouteGroupBuilder app)
-    {
-        app.MapGet("/{id}/stock", async ([FromRoute] int id) =>
-        {
-            return Results.Ok($"Checking stock for product {id}");
-        })
-        .WithTags("Stock");
-    }
-}
-```
-
-Custom `IEndpoint` types are mapped on the **module route group** (the `ConfigureModule` prefix), not nested under each `AddCRUD` prefix. With `/api` as the module prefix, `MapGet("/{id}/stock", ...)` becomes **`GET /api/{id}/stock`**, alongside **`GET /api/products`**, **`GET /api/products/{id}`**, etc. They still share group-level OpenAPI metadata from `ConfigureModule`.
-
-Use `ConfigureModule` for module-wide conventions such as tags, descriptions, authorization, and filters. Use `IEndpoint.Map(RouteGroupBuilder app)` when you need to define concrete custom routes.
-
----
-
-> **Module discovery:** With no arguments, `AddFastSharpEndpoints()` and `MapFastSharpEndpoints()` scan the **calling assembly** (typically the project that contains `Program.cs`). If your modules live in another class library, pass that assembly explicitly. See [Assembly scanning](docs/assembly-scanning.md).
-
-> **OpenAPI UI:** The snippet above exposes the OpenAPI document only. For Swagger UI in Development (like the repo sample), add `Swashbuckle` or your preferred UI and call `MapOpenApi` / UI middleware where appropriate.
+- Choose **FastEndpoints** if you want a more opinionated endpoint-centric framework with built-in pipeline features.
+- Choose **FastSharp** if you want plain Minimal APIs with a vertical slice layout that the compiler maps and checks for you.
 
 ---
 
 ## Architecture
 
-FastSharp is built on **Modular Slices** — group your logic by domain, not by technical layers.
+The namespace tree is the route tree:
 
 ```
-YourProject/
-└── Modules/
+MyApi/
+└── Features/
+    ├── FeaturesGroup.cs          // "/api" (optional)
     ├── Products/
-    │   ├── ProductsModule.cs
-    │   ├── CheckProductStock.cs
-    │   └── ProductDto.cs
+    │   ├── ProductsGroup.cs      // "/products"
+    │   ├── GetProduct/           // GET  /api/products/{id}
+    │   ├── CreateProduct/        // POST /api/products
+    │   └── Shared/               // DTOs shared by the slices
     └── Orders/
-        ├── OrdersModule.cs
-        └── OrderDto.cs
+        ├── OrdersGroup.cs
+        └── ...
 ```
 
-Each module is a self-contained unit: its routes, its DTOs, its custom endpoints. At startup, FastSharp registers every concrete `IFastModule` and `IEndpoint` type found in the assemblies you pass to `AddFastSharpEndpoints` / `MapFastSharpEndpoints` (default: the calling assembly only). There is no manual “register this module” list beyond that scan.
+1. An endpoint maps into the endpoint group in its own namespace, or the closest one above it.
+2. Groups nest the same way.
+3. With no group above it, an endpoint maps on the application.
+4. One group per namespace; the namespace decides, not the folder.
+
+The generator reports mistakes as build diagnostics: two groups in one namespace (FS001), a class that looks like a group but has the wrong signature (FS002), two endpoints on the same route (FS003), and an endpoint that cannot be mapped (FS004). See [Architecture](docs/architecture.md).
 
 ---
 
 ## Requirements
 
 - .NET 10 or higher
-- For custom endpoints only: `Module`, `IEndpoint`, and ASP.NET Core Minimal APIs
-- For generated CRUD: Entity Framework Core, a registered `DbContext`, and a `Module<TDbContext>`
-- Entities used with the parameterless `AddCRUD<TEntity, TKey>(...)` overload must implement `IModel<TId>`; plain POCOs use the overload with an id selector
+- ASP.NET Core Minimal APIs
+- For Native AOT: `PublishAot=true` and a `JsonSerializerContext` that lists your request and response types
 
 ---
 
 ## Docs
 
 - [Contributing](CONTRIBUTING.md)
-- [Modular architecture](docs/architecture.md)
+- [Architecture](docs/architecture.md)
 - [Customization](docs/customization.md)
-- [Validation with FluentValidation](docs/validation.md)
-- [Assembly scanning](docs/assembly-scanning.md)
+- [Validation](docs/validation.md)
+- [Mapping more than one assembly](docs/assembly-scanning.md)
 - [Roadmap](docs/roadmap.md)
 - [How to FastSharp](docs/how-to-fastsharp.md)
 
 ---
 
-## Minimal APIs, EF Core, and Mapster
+## Minimal APIs and Native AOT
 
-FastSharp registers routes using the same building blocks as **ASP.NET Core Minimal APIs** (`MapGet`, `MapGroup`, route handlers, OpenAPI metadata, etc.). You do not need to be an expert to use the built-in CRUD conventions, but anything beyond that (custom `IEndpoint` handlers, policies, filters, or fine-grained OpenAPI) is easier if you already know how Minimal APIs work.
+FastSharp registers routes using the same building blocks as **ASP.NET Core Minimal APIs** (`MapGet`, `MapGroup`, route handlers, OpenAPI metadata, etc.). Groups and handlers, policies, filters and fine-grained OpenAPI are all plain Minimal API code.
 
-The generic CRUD endpoints run on **Entity Framework Core**: they use your `DbContext`, `DbSet<T>`, LINQ queries, and `SaveChangesAsync` under the hood. Understanding EF Core basics (configuring the context, change tracking, relationships, and migrations in real apps) helps when your entities are more than simple tables.
-
-When you use DTOs (`ConfigureAll`, per-endpoint generic types, etc.), FastSharp uses **Mapster** to map between entities and DTOs (for example `Adapt<T>()`). Customizing those mappings (flattening, ignoring members, global settings) follows Mapster’s configuration model.
-
-- [Minimal APIs overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis) — Microsoft Learn  
-- [Entity Framework Core documentation](https://learn.microsoft.com/en-us/ef/core/) — Microsoft Learn  
-- [Mapster wiki](https://github.com/MapsterMapper/Mapster/wiki) — GitHub
+- [Minimal APIs overview](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis) — Microsoft Learn
+- [Native AOT deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) — Microsoft Learn
+- [ASP.NET Core support for Native AOT](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot) — Microsoft Learn
 
 ---
 

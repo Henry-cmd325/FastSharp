@@ -6,8 +6,8 @@
 
 - [Contributing](../CONTRIBUTING.md)
 - [How to FastSharp](how-to-fastsharp.md)
-- [Modular architecture](architecture.md)
+- [Architecture](architecture.md)
 - [Customization](customization.md)
-- [Validation with FluentValidation](validation.md)
-- [Assembly scanning](assembly-scanning.md)
+- [Validation](validation.md)
+- [Mapping more than one assembly](assembly-scanning.md)
 - [Roadmap](roadmap.md)

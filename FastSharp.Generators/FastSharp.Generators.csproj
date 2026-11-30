@@ -8,9 +8,9 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IsPackable>true</IsPackable>
 	  <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <NoWarn>$(NoWarn);NU5128;RS2008</NoWarn>
 	<Title>FastSharp.Generators</Title>
-	<Description>FastSharp: Convention-over-configuration CRUDs and modular endpoints for .NET Minimal APIs. Build faster, keep it clean.</Description>
+	<Description>FastSharp: Native AOT first modules and endpoints for .NET Minimal APIs. Build faster, keep it clean.</Description>
 	<RepositoryUrl>https://github.com/Henry-cmd325/FastSharp</RepositoryUrl>
 	<Version>1.0.0-beta.13</Version>
 	<Authors>Henry-cmd365</Authors>

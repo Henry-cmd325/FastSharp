@@ -2,13 +2,13 @@
 
 This guide shows the recommended ways to structure a FastSharp project.
 
-FastSharp is intentionally flexible: you can start with a very simple setup and evolve into a more modular architecture as your application grows.
+In FastSharp, **the namespace tree is the route tree**. An endpoint is mapped inside the closest endpoint group above its namespace, so the layout below is not only a convention: it decides your routes. See [Architecture](architecture.md) for the exact rules.
 
-There is no single required structure. Instead, FastSharp supports a progression:
+FastSharp supports a progression:
 
 1. **Single Project** for simple apps and MVPs
-2. **Organized Monolith** for growing applications
-3. **Modular Assemblies** for stronger separation and reuse
+2. **Clean Architecture project** for growing applications
+3. **Several assemblies** when areas need stronger separation or reuse
 
 If you are just getting started, begin simple and only add complexity when your project actually needs it.
 
@@ -25,130 +25,67 @@ cd MyApi
 dotnet run
 ```
 
-The template demonstrates an EF Core-backed `Module<TDbContext>` with generated CRUD, custom endpoints, validation, and optional Swagger UI. `--Database` accepts `InMemory`, `SqlServer`, `Postgres`, or `MySql`; `--EnableSwagger` defaults to `true`.
+The template shows a products area: a `ProductsGroup` and one slice per use case, backed by EF Core, with a domain guard, simple input checks and optional Swagger UI. `--Database` accepts `InMemory`, `SqlServer`, `Postgres`, or `MySql`; `--EnableSwagger` defaults to `true`.
 
-The template is a starting point, not a required architecture. FastSharp keeps CRUD optional, and an application can use plain `Module` classes for custom endpoints without EF Core.
+The template is a starting point, not a required architecture. FastSharp itself does not depend on EF Core: each endpoint uses whatever data access you choose.
 
----
-
-## Choose the module base class
-
-| Need | Base class | EF Core required? |
-| --- | --- | --- |
-| Custom routes implemented as `IEndpoint` classes | `Module` | No |
-| Generated CRUD, with optional custom endpoints | `Module<TDbContext>` | Yes |
-
-`Module` defines a route group and composes endpoint implementations with `Include<TEndpoint>()`. `Module<TDbContext>` adds `AddCRUD(...)`; custom endpoints still work the same way.
-
----
-
-## When should I use each approach?
-
-Choose the structure based on your current stage, not your ideal future architecture.
-
-- Start with **Single Project** if you want speed and minimal friction
-- Move to **Organized Monolith** when the codebase needs clearer boundaries
-- Use **Modular Assemblies** when domains need stronger separation or reuse
+> **Native AOT:** the template targets the regular JIT runtime because EF Core's Native AOT support is still experimental. For a Native AOT app, see the Quick Start in the [README](../README.md) and `Samples/AotSmoke`.
 
 ---
 
 ## 🟢 1. Single Project (MVP / Simple apps)
 
-Everything lives in a single project:
-
-- Modules
-- Endpoints (`IEndpoint`)
-- DTOs
-- A `DbContext` only when the module uses generated CRUD
-
-This is the simplest way to get started and matches the Quick Start example.
-
-**Use this when:**
-
-* Building prototypes or MVPs
-* Creating small applications
-* Learning FastSharp
-
 ```text
 MyApi/
-├── Modules/
+├── Features/
+│   ├── FeaturesGroup.cs          // "/api" (optional)
 │   └── Products/
-│       ├── ProductsModule.cs
-│       ├── Endpoints/
-│       │   └── CheckProductStock.cs
-│       └── DTOs/
+│       ├── ProductsGroup.cs      // "/products"
+│       ├── CreateProduct/
+│       │   └── CreateProduct.cs  // POST /api/products
+│       ├── GetProduct/
+│       │   └── GetProduct.cs     // GET /api/products/{id}
+│       └── Shared/
 │           └── ProductDto.cs
 ├── Data/
 │   └── ApiDbContext.cs
+├── Health.cs                     // GET /health (no group above it)
 └── Program.cs
 ```
 
----
-
-### 🟡 2. Organized Monolith (Layered Modules)
-
-You keep a single project but introduce better organization by grouping modules and related code.
-
-For example, placing modules and endpoints inside an `Infrastructure` (or similar) folder:
-
-```text
-MyApi/
-├── Infrastructure/
-│   └── Modules/
-│       ├── Products/
-│       └── Orders/
-├── Application/
-├── Domain/
-└── Program.cs
-```
-
-**Use this when:**
-
-* Your application is growing
-* You want clearer separation without multiple projects
-* You follow a layered or clean architecture approach
+**Use this when:** building prototypes or small applications, or learning FastSharp.
 
 ---
 
-### 🔵 3. Modular Assemblies (Advanced)
+## 🟡 2. Clean Architecture project
 
-Each module (or group of modules) lives in its own class library (assembly).
-Your API composes itself by loading the assemblies you register.
+Keep the endpoints in the API project and move the domain and data access to their own projects. The `Features/` layout of the API project does not change.
 
 ```text
 Solution/
-├── Api/
-│   └── Program.cs
-├── Modules.Products/
-├── Modules.Orders/
-└── Modules.Inventory/
+├── MyApp.Api/            // Program.cs + Features/<Area>/<Slice>/
+├── MyApp.Domain/         // entities and their guards
+└── MyApp.Infrastructure/ // data access
 ```
+
+**Use this when:** your application is growing and you want the domain free of web concerns.
+
+---
+
+## 🔵 3. Several assemblies (Advanced)
+
+An area can live in its own class library, with its own groups and endpoints. List every assembly to map, including the app's own:
 
 ```csharp
-builder.Services.AddFastSharpEndpoints(typeof(ProductsModule).Assembly);
-app.MapFastSharpEndpoints(typeof(ProductsModule).Assembly);
+app.MapFastSharpEndpoints(
+    typeof(Program).Assembly,
+    typeof(BillingGroup).Assembly);
 ```
 
-**Use this when:**
-
-* Building modular monoliths
-* Sharing modules across multiple APIs
-* You want strong separation between domains
+**Use this when:** building a modular monolith or sharing an area across APIs. See [Mapping more than one assembly](assembly-scanning.md).
 
 ---
 
-## 🚀 Recommended Approach
+## 🚀 Recommended approach
 
-Start simple and scale as needed:
-
-1. Begin with a **Single Project**
-2. Organize into **Modules** as your app grows
-3. Move modules into **separate assemblies** when needed
-
-FastSharp is designed so you can evolve your architecture without changing how modules or endpoints are written.
-
----
-
-## Next step
-
-Use the [README](../README.md) for API setup and CRUD configuration, or start with the template and adapt its module structure to your domain.
+Start with a **single project**, split out the domain when it grows, and move an area into its own **assembly** only when you need to. Endpoints and groups are written the same way at every stage.
