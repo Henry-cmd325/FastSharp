@@ -1,4 +1,4 @@
-# Validation with FluentValidation
+# Validation
 
 [Back to README](../README.md)
 
@@ -7,101 +7,90 @@
 - [Customization](customization.md)
 - [Architecture](architecture.md)
 
-FastSharp includes a small integration with FluentValidation for custom Minimal API endpoints.
+FastSharp does not ship a validation framework. Rules go in one of two places, depending on what they protect.
 
-Use it when:
+## Business rules: in the domain
 
-- you have a request DTO or record bound in a custom `IEndpoint`
-- you want automatic `400 Bad Request` responses with `ValidationProblem` payloads
-- you prefer to keep validation close to the endpoint contract
-
-## How it works
-
-FastSharp exposes `WithValidation<T>()` in `FastSharp.Modules.Core`.
-
-When you apply it to a route handler:
-
-- FastSharp looks for an `IValidator<T>` in the current request scope
-- if a validator is defined, it validates the bound argument
-- if validation fails, the endpoint returns `Results.ValidationProblem(...)`
-- if no validator is defined, the filter does nothing and the request continues normally
-
-## 1) Register the validator in DI
-
-`AddFastSharpEndpoints(...)` calls `AddValidatorsFromAssemblies(...)` for the assemblies you pass in, so validators defined in those assemblies are registered automatically. You can also register validators manually when needed:
+A business rule, such as "stock cannot go below zero", belongs in the domain class, as a guard in its constructor or methods. Then no caller can skip it: not an endpoint, not a background job, not a test.
 
 ```csharp
-using FluentValidation;
-
-builder.Services.AddScoped<IValidator<UpdateProductStock>, UpdateProductStockValidator>();
-```
-
-## 2) Define the request contract and validator
-
-```csharp
-using FluentValidation;
-
-public record UpdateProductStock(int Id, string Name, int Quantity);
-
-public sealed class UpdateProductStockValidator : AbstractValidator<UpdateProductStock>
+public class Product
 {
-    public UpdateProductStockValidator()
+    public int Quantity { get; private set; }
+
+    public void AddQuantity(int quantity)
     {
-        RuleFor(x => x.Id).GreaterThan(0);
-        RuleFor(x => x.Name).NotEmpty();
-        RuleFor(x => x.Quantity).NotEqual(0);
+        if (Quantity + quantity < 0)
+        {
+            throw new InvalidOperationException($"Stock cannot go below zero. Current stock: {Quantity}.");
+        }
+
+        Quantity += quantity;
     }
 }
 ```
 
-## 3) Apply validation to the endpoint
+## Input checks: at the API edge
+
+Simple checks on the request shape (a required field, a range, a maximum length) stay in the endpoint as plain code. Return `Results.ValidationProblem(...)` so clients get a standard `400 Bad Request` with an `errors` object.
 
 ```csharp
-using FastSharp.Modules.Core;
-using Microsoft.AspNetCore.Mvc;
-
-public sealed class UpdateProductsStock : IEndpoint
+public sealed class UpdateProductsStock(ApiDbContext db) : IEndpoint
 {
+    public record UpdateProductStock(int Quantity);
+
     public void Map(RouteGroupBuilder app)
     {
-        app.MapPost("/products/update-stock/{id}", async ([FromRoute] int id, [FromBody] UpdateProductStock request) =>
+        app.MapPost("/products/{id:int}/stock", async (int id, UpdateProductStock request) =>
         {
+            if (request.Quantity == 0)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["Quantity"] = ["Quantity cannot be 0."]
+                });
+            }
+
+            var product = await db.Products.FindAsync(id);
+            if (product is null) return Results.NotFound();
+
+            try
+            {
+                product.AddQuantity(request.Quantity); // the domain guard
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = [ex.Message] });
+            }
+
+            await db.SaveChangesAsync();
             return Results.NoContent();
-        })
-        .WithValidation<UpdateProductStock>();
+        });
     }
 }
 ```
 
-## Response behavior
-
-For an invalid request, FastSharp returns a standard Minimal APIs validation response:
+The response for an invalid request:
 
 ```json
 {
+  "title": "One or more validation errors occurred.",
+  "status": 400,
   "errors": {
-    "Name": [
-      "'Name' must not be empty."
-    ]
+    "Quantity": ["Quantity cannot be 0."]
   }
 }
 ```
 
-with status code `400 Bad Request`.
+## Native AOT
 
-## Notes
+`AddFastSharpEndpoints()` calls `AddProblemDetails()`. That registers the framework's JSON metadata for `ProblemDetails`, so `ValidationProblem` responses serialize under Native AOT even when your `JsonSerializerContext` does not list them.
 
-- This integration is intended for custom endpoints built with `IEndpoint`.
-- The validated type passed to `WithValidation<T>()` must match the bound request argument type.
-- Validation runs through DI, so the validator must be registered in services.
-- `AddFastSharpEndpoints(...)` auto-registers validators from the scanned assemblies through FluentValidation's assembly scanning.
-- You still need to apply `WithValidation<T>()` on the route handler for validation to run.
-- If no validator is registered for the request type, `WithValidation<T>()` simply lets the request continue.
+## Why FastSharp no longer integrates FluentValidation
+
+Earlier versions offered `WithValidation<T>()` with FluentValidation and registered validators by scanning assemblies. Under Native AOT, trimming removed the validators from that scan, so `WithValidation<T>()` silently did nothing and invalid requests returned `200 OK`. Plain code and domain guards have no such failure mode.
 
 ## Example in this repository
 
-See:
-
-- `Samples/QuickStart/Modules/Products/Endpoints/UpdateProductsStock.cs`
-- `FastSharp.Modules/Core/FastSharpExtensions.cs`
-- `FastSharp.Modules/Filters/ValidationFilter.cs`
+- `Samples/QuickStart/Context/Models/Product.cs` (domain guard)
+- `Samples/QuickStart/Modules/Products/Endpoints/CreateProduct.cs` and `UpdateProductsStock.cs` (input checks)

@@ -8,15 +8,14 @@
 
 # FastSharp 1.0 Minimum Viable Product (MVP)
 
-- [x] DTOs in generated CRUD endpoints
-- [x] FluentValidation integration for custom endpoints
-- [x] Structured logging for module mapping and CRUD operations
+- [x] Structured logging for module mapping
+- [x] Native AOT: source-generated discovery, `IsAotCompatible` library, AOT smoke test in CI
 - [x] Basic `dotnet new` API template (`fastsharp-api`)
 - [ ] Filtering (optional)
 
 # 🚀 FastSharp Framework Roadmap
 
-FastSharp is a lightweight .NET 10 library for domain modules and endpoint implementations. EF Core CRUD generation is available when a module needs it, but is optional.
+FastSharp is a lightweight, Native AOT first .NET 10 library for domain modules and endpoint implementations. Generated CRUD, Mapster mapping and the FluentValidation integration were removed: AI agents write explicit endpoints and mappings, and business rules live in the domain.
 
 ---
 
@@ -26,7 +25,8 @@ FastSharp is a lightweight .NET 10 library for domain modules and endpoint imple
 
 - [x] Module and `IEndpoint` discovery and mapping
 - [x] Custom-endpoint-only `Module` support
-- [x] EF Core-backed `Module<TDbContext>` CRUD support
+- [x] Native AOT safe registration (generic, source-generated; no runtime scanning)
+- [ ] Native AOT `fastsharp-api` template (pending a data access choice; EF Core AOT is experimental)
 - [ ] Per-module dependency registration for reusable module packages
 
 ## 🛠️ Phase 2: DX Refinement
@@ -46,12 +46,12 @@ FastSharp is a lightweight .NET 10 library for domain modules and endpoint imple
 *Goal: Provide immediate visual value by generating a Blazor-based backoffice from API metadata.*
 
 - [ ] **Metadata Extraction Engine**:
-  - Create a reflection utility to "read" `IEndpoint` definitions and their associated DTOs/Records.
+  - Read `IEndpoint` definitions and their DTOs/Records from source-generated metadata (no runtime reflection, to stay AOT-safe).
 - [ ] **Dynamic Blazor Components**:
   - Develop generic UI components (DataGrids, Auto-Forms) that adapt to the discovered metadata.
 - [ ] **Zero-Code Admin Dashboard**:
   - Launch `/admin` dashboard that automatically builds CRUD interfaces for any registered module.
-  - Integrate with FluentValidation to provide real-time client-side feedback in generated forms.
+  - Surface validation problems returned by endpoints as real-time feedback in generated forms.
 
 ## 📦 Phase 4: Packaging &amp; Ecosystem
 

@@ -1,11 +1,3 @@
-﻿namespace Api.Modules.Products.Dtos
-{
-    public class ProductRequest
-    {
-        public string Name { get; set; } = null!;
+namespace Api.Modules.Products.Dtos;
 
-        public double Price { get; set; }
-
-        public string Description { get; set; } = null!;
-    }
-}
+public record ProductRequest(string Name, double Price, string Description);

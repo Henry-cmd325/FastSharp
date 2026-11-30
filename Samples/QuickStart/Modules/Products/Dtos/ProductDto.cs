@@ -1,13 +1,9 @@
-namespace Api.Modules.Products.Dtos
+using Api.Context.Models;
+
+namespace Api.Modules.Products.Dtos;
+
+public record ProductDto(int Id, string Name, double Price, string Description, int Quantity)
 {
-    public class ProductDto
-    {
-        public int Id { get; set; }
-
-        public string Name { get; set; } = null!;
-
-        public double Price { get; set; }
-
-        public string Description { get; set; } = null!;
-    }
+    public static ProductDto From(Product product) =>
+        new(product.Id, product.Name, product.Price, product.Description, product.Quantity);
 }

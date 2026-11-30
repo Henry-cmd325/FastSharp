@@ -1,5 +1,6 @@
+using FastSharpApi.Context;
 using FastSharp.Modules.Core;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace FastSharpApi.Modules.Products.Endpoints;
 
@@ -7,10 +8,11 @@ public class CheckProductStock : IEndpoint
 {
     public void Map(RouteGroupBuilder app)
     {
-        app.MapGet("/{id}/stock", async ([FromRoute] int id) =>
+        app.MapGet("/products/{id:int}/stock", async Task<Results<Ok<int>, NotFound>> (int id, ApiDbContext db, CancellationToken ct) =>
         {
-            return Results.Ok($"Checking stock for product {id}");
+            var product = await db.Products.FindAsync([id], ct);
+            return product is null ? TypedResults.NotFound() : TypedResults.Ok(product.Quantity);
         })
-        .WithTags("Custom");
+        .WithDescription("Returns the stock of one product.");
     }
 }

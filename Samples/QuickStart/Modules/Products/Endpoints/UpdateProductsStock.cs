@@ -1,40 +1,38 @@
 using Api.Context;
 using FastSharp.Modules.Core;
-using FluentValidation;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Api.Modules.Products.Endpoints;
 
 public class UpdateProductsStock : IEndpoint
 {
-    public record UpdateProductStock(int Id, string Name, int Quantity);
-
-    public class UpdateProductStockValidator : AbstractValidator<UpdateProductStock>
-    {
-        public UpdateProductStockValidator()
-        {
-            RuleFor(x => x.Id).GreaterThan(0).WithMessage("Id must be greater than 0");
-            RuleFor(x => x.Name).NotEmpty().WithMessage("Name cannot be empty");
-            RuleFor(x => x.Quantity).NotEqual(0).WithMessage("Quantity cannot be 0");
-        }
-    }
+    public record UpdateProductStock(int Quantity);
 
     public void Map(RouteGroupBuilder app)
     {
-        app.MapPost("/update-stock/{id}", async ([FromServices] ApiDbContext dbContext, [FromRoute] int id, [FromBody] UpdateProductStock product) =>
+        app.MapPost("/products/{id:int}/stock", async Task<Results<NoContent, NotFound, ValidationProblem>> (int id, UpdateProductStock request, ApiDbContext db, CancellationToken ct) =>
         {
-            if (id != product.Id) return Results.BadRequest("ID in route does not match ID in body");
+            if (request.Quantity == 0)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = ["Quantity cannot be 0."] });
+            }
 
-            var existingProduct = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
-            if (existingProduct == null) return Results.NotFound("Product not found");
+            var product = await db.Products.FindAsync([id], ct);
+            if (product is null) return TypedResults.NotFound();
 
-            existingProduct.AddQuantity(product.Quantity);
-            await dbContext.SaveChangesAsync();
+            try
+            {
+                // The domain enforces the business rule (stock cannot go below zero).
+                product.AddQuantity(request.Quantity);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = [ex.Message] });
+            }
 
-            return Results.NoContent();
+            await db.SaveChangesAsync(ct);
+            return TypedResults.NoContent();
         })
-        .WithValidation<UpdateProductStock>()
-        .WithTags("Custom");
+        .WithDescription("Adds stock to a product, or removes it with a negative quantity.");
     }
 }
