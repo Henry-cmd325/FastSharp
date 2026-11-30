@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 002](002-namespace-endpoint-groups.md): the generated registry is now found through an assembly attribute, and the static store and `ModuleInitializer` are gone.
 
 ## Context
 

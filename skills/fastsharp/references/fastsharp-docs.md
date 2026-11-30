@@ -5,59 +5,55 @@ Use this file as the standalone FastSharp reference when scaffolding consumer pr
 ## Public usage model
 
 - FastSharp is a lightweight, Native AOT first C# ASP.NET Core Minimal APIs library.
-- The mental model is **modules first, endpoints as implementations**.
-- Install `FastSharp.Modules` for the module and endpoint framework; it brings `FastSharp.Models` (shared abstractions such as `PagedResult<T>`) transitively.
-- FastSharp does not generate CRUD endpoints, DTO mappings or validators.
+- The mental model is **the namespace tree is the route tree**: endpoints map into the closest endpoint group above their namespace, at compile time.
+- Install `FastSharp.Modules`. Its only public type for consumers is `IEndpoint`, plus the `MapFastSharpEndpoints` extension.
+- FastSharp does not generate CRUD endpoints, DTO mappings, validators or paging types.
 
 Source: `README.md`
 
 ## Project structure
 
-- Start simple; FastSharp does not require one fixed folder layout.
-- Small apps can keep `Modules/`, data access, DTOs, endpoints, and `Program.cs` in one project.
-- Growing apps can group modules under an infrastructure or feature area while keeping one deployable API.
-- Advanced apps can move domains into separate assemblies and pass those assemblies to FastSharp registration/mapping.
-- Keep module-local code close together: module class, `Endpoints/`, `Dtos/`, and related request/response contracts.
-
 ```text
 MyApi/
-├── Modules/
+├── Features/
+│   ├── FeaturesGroup.cs          // optional: "/api" + shared conventions
 │   └── Products/
-│       ├── ProductsModule.cs
-│       ├── Endpoints/
-│       └── Dtos/
-├── Data/
+│       ├── ProductsGroup.cs      // "/products"
+│       ├── CreateProduct/
+│       │   └── CreateProduct.cs  // POST /api/products
+│       └── Shared/
+│           └── ProductDto.cs     // used by several slices; no endpoints, no group
+├── Health.cs                     // no group above: GET /health
 └── Program.cs
 ```
 
 Source: `docs/how-to-fastsharp.md`
 
-## Architecture intent
+## Rules the generator applies
 
-- A module represents a domain or feature boundary and inherits from `Module`.
-- A module composes routes and conventions; it should not become a controller, service, or request handler.
-- `IEndpoint` classes implement behavior through `Map(RouteGroupBuilder app)`; one class per use case.
-- Endpoints are mapped on the module route group.
-- `Include<TEndpoint>()` adds an endpoint to a module.
-- Endpoints are created through DI when the module is mapped: constructor parameters suit singleton services; per-request services (such as a `DbContext`) belong in the handler parameters.
+1. An endpoint maps into the group in its own namespace or the closest enclosing one.
+2. Groups nest by namespace the same way.
+3. No group above: the endpoint maps on the application.
+4. One group per namespace.
+5. The namespace decides, not the folder.
 
-Source: `docs/architecture.md`, `FastSharp.Modules/Core/Module.cs`
+Diagnostics: FS001 two groups in one namespace (error); FS002 a static class that looks like a group but has the wrong `Map` signature (warning, ignored); FS003 two endpoints with the same HTTP method and route (error); FS004 an `IEndpoint` that is abstract, generic or private (error).
+
+Source: `docs/architecture.md`
 
 ## Validation and business rules
 
 - Business rules belong in the domain, as guards in constructors and methods, so no caller can skip them.
 - Simple input checks (required fields, ranges) stay in the endpoint as plain code returning `Results.ValidationProblem(...)`.
-- `AddFastSharpEndpoints()` calls `AddProblemDetails()`, so `ValidationProblem` responses serialize under Native AOT.
+- `Program.cs` calls `builder.Services.AddProblemDetails()`, so `ValidationProblem` responses serialize under Native AOT.
 
 Source: `docs/validation.md`
 
-## Source-generated registry (self-contained)
+## More than one assembly
 
-FastSharp resolves module and endpoint metadata through a source-generated registry, not runtime reflection scanning. The source generator emits a per-assembly `IFastSharpAssemblyRegistry` that registers each module and endpoint with a generic call (`AddTransient<T>()`) and registers itself through a `ModuleInitializer`. `AddFastSharpEndpoints(...)` and `MapFastSharpEndpoints(...)` use that registry. `FastSharp.Modules` delivers the generator as an analyzer, so normal package consumers should not add a separate `FastSharp.Generators` reference.
+The generator writes, per assembly, the code that maps its groups and endpoints. `MapFastSharpEndpoints()` with no arguments maps the entry assembly. When a class library also has endpoints, pass every assembly, including the app's own: `app.MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. An assembly that does not reference `FastSharp.Modules` throws `InvalidOperationException`.
 
-Consequence: every assembly containing FastSharp modules or endpoints must reference `FastSharp.Modules` so the analyzer generates its registry. Otherwise startup throws `InvalidOperationException`. With no arguments, FastSharp uses the entry assembly; if a module lives in a different assembly than `Program.cs`, pass that assembly to both methods.
-
-Source: `docs/assembly-scanning.md`, `docs/ADR/001-registry-lifecycle.md`
+Source: `docs/assembly-scanning.md`
 
 ## Native AOT program
 
@@ -69,7 +65,8 @@ var builder = WebApplication.CreateSlimBuilder(args);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default));
-builder.Services.AddFastSharpEndpoints();
+builder.Services.AddProblemDetails();
+builder.Services.AddSingleton<ProductStore>();
 
 var app = builder.Build();
 app.MapFastSharpEndpoints();
@@ -84,54 +81,56 @@ Project file: `<PublishAot>true</PublishAot>`.
 
 Source: `Samples/AotSmoke/`
 
-## Module and endpoint sample
+## Group and endpoint sample
 
 ```csharp
-public sealed class ProductsModule : Module
+namespace MyApi.Features.Products;
+
+public static class ProductsGroup
 {
-    public ProductsModule()
-    {
-        ConfigureModule("/api", group => group.WithTags("Products"));
-        Include<CreateProduct>();
-    }
+    public static RouteGroupBuilder Map(IEndpointRouteBuilder parent) =>
+        parent.MapGroup("/api/products").WithTags("Products");
 }
+```
+
+```csharp
+using FastSharp.Modules;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace MyApi.Features.Products.CreateProduct;
 
 public sealed record CreateProductRequest(string Name, decimal Price);
 
-public sealed record ProductDto(int Id, string Name, decimal Price)
+public sealed class CreateProduct : IEndpoint
 {
-    public static ProductDto From(Product product) => new(product.Id, product.Name, product.Price);
-}
+    public static void Map(IEndpointRouteBuilder app) =>
+        app.MapPost("/", Handle).WithDescription("Creates a product.");
 
-public sealed class CreateProduct(ProductStore store) : IEndpoint
-{
-    public void Map(RouteGroupBuilder app)
+    private static Results<Created<ProductDto>, ValidationProblem> Handle(CreateProductRequest request, ProductStore store)
     {
-        app.MapPost("/products", (CreateProductRequest request) =>
+        if (string.IsNullOrWhiteSpace(request.Name))
         {
-            if (string.IsNullOrWhiteSpace(request.Name))
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["Name"] = ["Name is required."] });
-            }
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Name"] = ["Name is required."] });
+        }
 
-            var product = store.Add(new Product(request.Name, request.Price)); // the constructor guards the business rules
-            return Results.Created($"/api/products/{product.Id}", ProductDto.From(product));
-        });
+        var product = store.Add(new Product(request.Name, request.Price)); // the constructor guards the business rules
+        return TypedResults.Created($"/api/products/{product.Id}", ProductDto.From(product));
     }
 }
 ```
 
 Final route: `POST /api/products`.
 
-Source: `Samples/QuickStart/Modules/Products/`
+Source: `Samples/QuickStart/Features/Products/`
 
 ## Minimal Checks
 
-- Module prefixes and endpoint templates use leading slashes.
-- Modules define the route group and conventions; endpoints implement behavior.
-- Endpoints are included with `Include<TEndpoint>()` and map on the module route group.
+- Group prefixes and endpoint templates use leading slashes; slice routes are relative to their group.
+- Each slice is in its own namespace below its area's group; each area has at most one group.
+- Endpoints take services as handler parameters, never through a constructor.
 - DTOs are mapped explicitly and listed in the app's `JsonSerializerContext`.
 - Business rules are domain guards; input checks are plain code in the endpoint.
-- Every assembly containing FastSharp modules or endpoints references `FastSharp.Modules`; normal consumers do not reference `FastSharp.Generators` separately.
+- The build has no FS diagnostics.
+- Every assembly containing FastSharp groups or endpoints references `FastSharp.Modules`; normal consumers do not reference `FastSharp.Generators` separately.
 - Native AOT apps are checked by publishing with `PublishAot=true` and running the binary, not only by building.
 - Generated comments and XML docs are in English.

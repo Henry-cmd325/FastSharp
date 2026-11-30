@@ -15,19 +15,20 @@
 
 # 🚀 FastSharp Framework Roadmap
 
-FastSharp is a lightweight, Native AOT first .NET 10 library for domain modules and endpoint implementations. Generated CRUD, Mapster mapping and the FluentValidation integration were removed: AI agents write explicit endpoints and mappings, and business rules live in the domain.
+FastSharp is a lightweight, Native AOT first .NET 10 library that maps Minimal API endpoints by namespace at compile time. Generated CRUD, Mapster mapping and the FluentValidation integration were removed: AI agents write explicit endpoints and mappings, and business rules live in the domain.
 
 ---
 
 ## 🏗️ Phase 1: Modular Core
 
-*Goal: Keep modules as route-group contracts and endpoints as independent implementations.*
+*Goal: Endpoints as independent slices, grouped by namespace into plain `MapGroup` groups.*
 
-- [x] Module and `IEndpoint` discovery and mapping
-- [x] Custom-endpoint-only `Module` support
+- [x] `IEndpoint` discovery and mapping
+- [x] Namespace-based endpoint groups (replace `Module` and `Include<T>()`)
+- [x] Build-time diagnostics FS001–FS004 (group per namespace, group signature, duplicate routes, unmappable endpoints)
 - [x] Native AOT safe registration (generic, source-generated; no runtime scanning)
 - [ ] Native AOT `fastsharp-api` template (pending a data access choice; EF Core AOT is experimental)
-- [ ] Per-module dependency registration for reusable module packages
+- [ ] Per-area dependency registration for reusable endpoint packages
 
 ## 🛠️ Phase 2: DX Refinement
 
@@ -37,9 +38,9 @@ FastSharp is a lightweight, Native AOT first .NET 10 library for domain modules 
   - Standardize the use of `internal` modifiers for services to prevent cross-module leakage.
   - Document the "Public API / Internal Implementation" pattern for module creators.
 - [ ] **Fluent Endpoint Mapping**:
-  - Enhance `MapFastSharpEndpoints` to support automatic Metadata generation (Tags, Security, and Validation) based on module context.
+  - Generate a route map file (every group and endpoint) for review.
 - [ ] **Error Messaging &amp; Diagnostics**:
-  - Implement clear startup diagnostics to alert developers if a module dependency is missing.
+  - Implement clear startup diagnostics to alert developers if a service an endpoint needs is missing.
 
 ## 🖥️ Phase 3: GenUIModule (Automated Admin Panel)
 
