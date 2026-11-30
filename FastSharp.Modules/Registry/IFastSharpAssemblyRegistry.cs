@@ -1,22 +1,15 @@
-using System.Reflection;
+using System.ComponentModel;
 
 namespace FastSharp.Modules.Registry;
 
 /// <summary>
-/// Implemented by the source-generated registry that FastSharp emits per assembly.
-/// Provides the engine with module and endpoint metadata without runtime reflection scanning.
+/// Implemented by the code that the FastSharp source generator emits for each assembly.
 /// Not intended for manual implementation.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public interface IFastSharpAssemblyRegistry
 {
-    /// <summary>Gets the assembly this registry was generated for.</summary>
-    Assembly Assembly { get; }
-
-    /// <summary>Registers all modules and endpoints from this assembly into the DI container.</summary>
-    /// <param name="services">The application's service collection.</param>
-    void RegisterServices(IServiceCollection services);
-
-    /// <summary>Maps all modules from this assembly onto the application's route builder.</summary>
+    /// <summary>Maps every endpoint group and endpoint of the assembly.</summary>
     /// <param name="app">The application's endpoint route builder.</param>
     void MapEndpoints(IEndpointRouteBuilder app);
 }

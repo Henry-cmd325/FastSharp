@@ -1,7 +1,6 @@
 using FastSharp.Modules;
-using FastSharp.Modules.Registry;
-using FastSharp.Tests.Endpoints;
-using FastSharp.Tests.Modules;
+using FastSharp.Tests.Api.Greetings;
+using FastSharp.Tests.ExternalEndpoints.Billing;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -9,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Net;
+using System.Reflection;
 using System.Text.Encodings.Web;
 using Xunit;
 
@@ -16,7 +16,9 @@ namespace FastSharp.Tests;
 
 public class FastSharpEndpointsTests
 {
-    private static async Task<WebApplication> CreateAppAsync()
+    private static readonly Assembly TestAssembly = typeof(FastSharpEndpointsTests).Assembly;
+
+    private static async Task<WebApplication> CreateAppAsync(params Assembly[] assemblies)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -24,127 +26,104 @@ public class FastSharpEndpointsTests
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, RejectAuthenticationHandler>("Test", _ => { });
         builder.Services.AddAuthorization();
-        builder.Services.AddFastSharpEndpoints(typeof(NoContextModule).Assembly);
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapFastSharpEndpoints();
+        app.MapFastSharpEndpoints(assemblies.Length == 0 ? [TestAssembly] : assemblies);
         await app.StartAsync();
         return app;
     }
 
-    [Fact]
-    public void AddFastSharpEndpoints_RegistersModulesAndEndpoints()
+    private static async Task<(HttpStatusCode Status, string Body)> GetAsync(WebApplication app, string path)
     {
-        var services = new ServiceCollection();
-        services.AddFastSharpEndpoints(typeof(NoContextModule).Assembly);
-        var provider = services.BuildServiceProvider();
-
-        using var scope = provider.CreateScope();
-        Assert.NotNull(scope.ServiceProvider.GetService(typeof(GroupedModule)));
-        Assert.NotNull(scope.ServiceProvider.GetService(typeof(PingEndpoint)));
+        var response = await app.GetTestClient().GetAsync(path);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
-    public void AddFastSharpEndpoints_RegistersModuleWithoutContext()
+    public async Task EndpointWithoutGroup_MapsAtTheRoot()
     {
-        var services = new ServiceCollection();
-        services.AddFastSharpEndpoints(typeof(NoContextModule).Assembly);
-        var provider = services.BuildServiceProvider();
+        await using var app = await CreateAppAsync();
 
-        using var scope = provider.CreateScope();
-        Assert.NotNull(scope.ServiceProvider.GetService(typeof(NoContextModule)));
-        Assert.NotNull(scope.ServiceProvider.GetService(typeof(NoContextPingEndpoint)));
+        Assert.Equal((HttpStatusCode.OK, "ok"), await GetAsync(app, "/health"));
     }
 
     [Fact]
-    public void FastSharpGenerator_RegistersAssemblyRegistry()
+    public async Task EndpointInGroupNamespace_MapsIntoNestedGroups()
     {
-        var found = FastSharpAssemblyRegistryStore.TryGetRegistry(typeof(NoContextModule).Assembly, out var registry);
+        await using var app = await CreateAppAsync();
 
-        Assert.True(found);
-        Assert.NotNull(registry);
-        Assert.Same(typeof(NoContextModule).Assembly, registry!.Assembly);
+        Assert.Equal((HttpStatusCode.OK, "pong-products"), await GetAsync(app, "/api/products/ping"));
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(app, "/products/ping")).Status);
     }
 
     [Fact]
-    public void AddFastSharpEndpoints_ThrowsWhenAssemblyHasNoGeneratedRegistry()
+    public async Task EndpointInSliceNamespace_MapsIntoTheClosestGroupAbove()
     {
-        var services = new ServiceCollection();
+        await using var app = await CreateAppAsync();
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            services.AddFastSharpEndpoints(typeof(string).Assembly));
+        Assert.Equal((HttpStatusCode.OK, "product-7"), await GetAsync(app, "/api/products/7"));
+    }
 
-        Assert.Contains("source-generated endpoint metadata", exception.Message, StringComparison.Ordinal);
+    [Fact]
+    public async Task EndpointInNamespaceWithoutGroup_UsesTheEnclosingGroup()
+    {
+        await using var app = await CreateAppAsync();
+
+        Assert.Equal((HttpStatusCode.OK, "Hello, Ada!"), await GetAsync(app, "/api/greetings/Ada"));
+    }
+
+    [Fact]
+    public async Task GroupConventions_ApplyToItsEndpoints()
+    {
+        await using var app = await CreateAppAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(app, "/api/secure/ping")).Status);
+    }
+
+    [Fact]
+    public async Task GroupConventions_DoNotLeakToSiblingGroups()
+    {
+        await using var app = await CreateAppAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/products/ping")).Status);
+    }
+
+    [Fact]
+    public async Task MapFastSharpEndpoints_MapsOnlyTheGivenAssemblies()
+    {
+        await using var app = await CreateAppAsync(TestAssembly);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(app, "/billing/invoices")).Status);
+    }
+
+    [Fact]
+    public async Task MapFastSharpEndpoints_MapsEndpointsFromSeveralAssemblies()
+    {
+        // The library's code has not run before this call, so this also proves the lookup does not depend on it.
+        await using var app = await CreateAppAsync(TestAssembly, typeof(BillingGroup).Assembly);
+
+        Assert.Equal((HttpStatusCode.OK, "invoices"), await GetAsync(app, "/billing/invoices"));
+        Assert.Equal((HttpStatusCode.OK, "ok"), await GetAsync(app, "/health"));
+    }
+
+    [Fact]
+    public async Task MapFastSharpEndpoints_IgnoresRepeatedAssemblies()
+    {
+        await using var app = await CreateAppAsync(TestAssembly, TestAssembly);
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/health")).Status);
     }
 
     [Fact]
     public void MapFastSharpEndpoints_ThrowsWhenAssemblyHasNoGeneratedRegistry()
     {
-        var builder = WebApplication.CreateBuilder();
-        var app = builder.Build();
+        var app = WebApplication.CreateBuilder().Build();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             app.MapFastSharpEndpoints(typeof(string).Assembly));
 
         Assert.Contains("source-generated endpoint metadata", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task MapFastSharpEndpoints_UsesAssembliesRegisteredInAddFastSharpEndpoints()
-    {
-        await using var app = await CreateAppAsync();
-        var client = app.GetTestClient();
-
-        var response = await client.GetAsync("/api/nocontext/ping");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task MapFastSharpEndpoints_ConfigureModule_PrefixesRoutes()
-    {
-        await using var app = await CreateAppAsync();
-        var client = app.GetTestClient();
-
-        var groupedResponse = await client.GetAsync("/api/grouped/custom/ping");
-        Assert.Equal(HttpStatusCode.OK, groupedResponse.StatusCode);
-        Assert.Equal("pong", await groupedResponse.Content.ReadAsStringAsync());
-
-        var ungroupedResponse = await client.GetAsync("/api/custom/ping");
-        Assert.Equal(HttpStatusCode.NotFound, ungroupedResponse.StatusCode);
-    }
-
-    [Fact]
-    public async Task MapFastSharpEndpoints_ConfigureModule_AppliesConventionsToIncludedEndpoints()
-    {
-        await using var app = await CreateAppAsync();
-        var client = app.GetTestClient();
-
-        var response = await client.GetAsync("/api/convention/custom/ping");
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task MapFastSharpEndpoints_ResolvesEndpointConstructorDependencies()
-    {
-        await using var app = await CreateAppAsync();
-        var client = app.GetTestClient();
-
-        var response = await client.GetAsync("/api/injected/greetings/Ada");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Hello, Ada!", await response.Content.ReadAsStringAsync());
-    }
-
-    [Fact]
-    public async Task MapFastSharpEndpoints_DefaultPrefix_MapsIncludedEndpoint()
-    {
-        await using var app = await CreateAppAsync();
-        var client = app.GetTestClient();
-
-        var pingResponse = await client.GetAsync("/api/nocontext/ping");
-        Assert.Equal(HttpStatusCode.OK, pingResponse.StatusCode);
-        Assert.Equal("pong-no-context", await pingResponse.Content.ReadAsStringAsync());
     }
 
     private sealed class RejectAuthenticationHandler(

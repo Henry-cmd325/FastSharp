@@ -36,9 +36,10 @@ check() {
   fi
 }
 
-check "module without prefix"   200 'ok'                    "$base/health"
-check "GET with injected service" 200 '"message":"Hello, Ada!"' "$base/api/greetings/Ada"
+check "endpoint without group"  200 'ok'                    "$base/health"
+check "GET with handler service" 200 '"message":"Hello, Ada!"' "$base/api/greetings/Ada"
 check "POST with JSON body"      200 '"message":"Hello, Bob!"' -X POST -H 'Content-Type: application/json' -d '{"name":"Bob"}' "$base/api/greetings"
+check "second assembly"         200 'invoices'              "$base/billing/invoices"
 check "POST with invalid body"   400 '"Name":["Name is required."]' -X POST -H 'Content-Type: application/json' -d '{"name":""}' "$base/api/greetings"
 
 if (( failures > 0 )); then

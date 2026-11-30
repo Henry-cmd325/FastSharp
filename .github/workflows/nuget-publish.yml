@@ -37,7 +37,6 @@ jobs:
           # Extraemos el número de versión (quitando la 'v')
           VERSION=${GITHUB_REF_NAME#v}
 
-          dotnet pack FastSharp.Models/FastSharp.Models.csproj -c Release -o ./artifacts --no-build /p:Version=$VERSION
           dotnet pack FastSharp.Modules/FastSharp.Modules.csproj -c Release -o ./artifacts --no-build /p:Version=$VERSION
           dotnet pack FastSharp.Templates/FastSharp.Templates.csproj -c Release -o ./artifacts --no-build /p:Version=$VERSION
 
@@ -109,6 +108,5 @@ jobs:
       - name: Publish to NuGet
         run: |
           VERSION=${GITHUB_REF_NAME#v}
-          dotnet nuget push "./artifacts/FastSharp.Models.$VERSION.nupkg" --api-key ${{steps.login.outputs.NUGET_API_KEY}} --source https://api.nuget.org/v3/index.json --skip-duplicate
           dotnet nuget push "./artifacts/FastSharp.Modules.$VERSION.nupkg" --api-key ${{steps.login.outputs.NUGET_API_KEY}} --source https://api.nuget.org/v3/index.json --skip-duplicate
           dotnet nuget push "./artifacts/FastSharp.Templates.$VERSION.nupkg" --api-key ${{steps.login.outputs.NUGET_API_KEY}} --source https://api.nuget.org/v3/index.json --skip-duplicate

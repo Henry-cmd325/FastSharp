@@ -37,7 +37,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FastSharp.Models\FastSharp.Models.csproj" />
     <ProjectReference Include="..\FastSharp.Generators\FastSharp.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"
