@@ -29,6 +29,9 @@ jobs:
       - name: Test
         run: dotnet test FastSharp.Tests/FastSharp.Tests.csproj -c Release --no-build --verbosity normal
 
+      - name: Test sample with WebApplicationFactory
+        run: dotnet test Samples/AotSmoke.Tests/AotSmoke.Tests.csproj -c Release --no-build --verbosity normal
+
       - name: Build sample
         run: dotnet build Samples/QuickStart/Api.csproj -c Release --no-restore
 

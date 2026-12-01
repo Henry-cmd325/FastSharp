@@ -26,6 +26,7 @@
   <Folder Name="/Samples/AotSmoke/">
     <Project Path="Samples/AotSmoke/AotSmoke.csproj" />
     <Project Path="Samples/AotSmoke.Library/AotSmoke.Library.csproj" />
+    <Project Path="Samples/AotSmoke.Tests/AotSmoke.Tests.csproj" />
   </Folder>
   <Folder Name="/Samples/QuickStart/">
     <Project Path="Samples/QuickStart/Api.csproj" />

@@ -142,7 +142,7 @@ And in the project file:
 
 `AddProblemDetails()` lets `Results.ValidationProblem(...)` responses serialize under Native AOT without extra setup.
 
-> **More than one assembly:** With no arguments, `MapFastSharpEndpoints()` maps the app's **entry assembly** (the project that contains `Program.cs`). If endpoints also live in class libraries, list every assembly, for example `MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. See [Mapping more than one assembly](docs/assembly-scanning.md).
+> **More than one assembly:** With no arguments, `MapFastSharpEndpoints()` maps the app's **own assembly** (the project that contains `Program.cs`), also under `WebApplicationFactory<Program>` in HTTP tests. If endpoints also live in class libraries, list every assembly, for example `MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. See [Mapping more than one assembly](docs/assembly-scanning.md).
 
 ---
 

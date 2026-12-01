@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    HTTP tests for the AotSmoke app through WebApplicationFactory, the way FastSharp consumers test their APIs.
+    Regression test for two problems found in a consumer:
+    - the FastSharp generator also runs in a test project that references the API project. With InternalsVisibleTo,
+      its registry clashed with the API's registry (CS0436), so CS0436 is an error here.
+    - MapFastSharpEndpoints() with no argument mapped the test host instead of the API under WebApplicationFactory.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);CS0436</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.8.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AotSmoke\AotSmoke.csproj" />
+    <!-- The FastSharp.Modules package runs the generator in every project that references it, this one included. -->
+    <ProjectReference Include="..\..\FastSharp.Generators\FastSharp.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

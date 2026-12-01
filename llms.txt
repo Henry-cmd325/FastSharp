@@ -112,7 +112,7 @@ In `Program.cs`, the typical integration is:
 - build the app
 - call `app.MapFastSharpEndpoints()`
 
-With no arguments, `MapFastSharpEndpoints()` maps the entry assembly (the project with `Program.cs`). If endpoints also live in class libraries, pass every assembly, including the app's own.
+With no arguments, `MapFastSharpEndpoints()` maps the app's own assembly (the project with `Program.cs`, found through `IHostEnvironment.ApplicationName`, so it also works under `WebApplicationFactory<Program>`). If endpoints also live in class libraries, pass every assembly, including the app's own.
 
 FastSharp maps groups and endpoints through a source-generated per-assembly registry. The `FastSharp.Modules` package delivers the generator as an analyzer, so normal package consumers should not add a separate `FastSharp.Generators` reference. Every assembly containing FastSharp groups or endpoints must reference `FastSharp.Modules` so its registry is generated.
 

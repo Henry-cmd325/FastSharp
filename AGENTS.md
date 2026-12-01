@@ -22,6 +22,7 @@ This file is written for code agents that need to understand, modify, or extend 
 - `FastSharp.Tests.ExternalEndpoints`: class library with endpoints, used to test mapping more than one assembly
 - `Samples/QuickStart`: runnable sample app using an in-memory EF Core database
 - `Samples/AotSmoke` (+ `Samples/AotSmoke.Library`): small Native AOT app, with endpoints from a second assembly, that CI publishes, runs and calls (`eng/aot-smoke.sh`)
+- `Samples/AotSmoke.Tests`: `WebApplicationFactory<Program>` tests for AotSmoke, the way consumers test their APIs (a test project that also runs the generator)
 - `skills/fastsharp`: agent-neutral scaffolding skill for endpoint groups and endpoints
 
 ## Primary goals of the project
@@ -46,7 +47,7 @@ This file is written for code agents that need to understand, modify, or extend 
 ### Mapping
 
 - `FastSharp.Modules/EndpointRouteBuilderExtensions.cs`
-- `MapFastSharpEndpoints(params Assembly[])` runs the generated registry of each assembly; with no arguments it uses the entry assembly (`Assembly.GetCallingAssembly()` is not supported under Native AOT)
+- `MapFastSharpEndpoints(params Assembly[])` runs the generated registry of each assembly; with no arguments it uses the assembly named by `IHostEnvironment.ApplicationName` (correct under `WebApplicationFactory`), else the entry assembly (`Assembly.GetCallingAssembly()` is not supported under Native AOT)
 - `FastSharp.Modules/Registry/FastSharpRegistryAttribute.cs`: the generator points to the registry with `[assembly: FastSharpRegistry(typeof(...))]`; the type is annotated for the trimmer
 - Nothing is registered in DI; apps call `AddProblemDetails()` themselves
 
