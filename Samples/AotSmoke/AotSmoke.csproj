@@ -18,6 +18,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Lets AotSmoke.Tests see internal types, as many API test projects do. -->
+    <InternalsVisibleTo Include="AotSmoke.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\FastSharp.Modules\FastSharp.Modules.csproj" />
     <ProjectReference Include="..\AotSmoke.Library\AotSmoke.Library.csproj" />
     <ProjectReference Include="..\..\FastSharp.Generators\FastSharp.Generators.csproj"
