@@ -13,8 +13,10 @@ public static class EndpointRouteBuilderExtensions
     /// </summary>
     /// <param name="app">The application's endpoint route builder.</param>
     /// <param name="assemblies">
-    /// The assemblies to map. With none, FastSharp maps the application's entry assembly (the project with
-    /// <c>Program.cs</c>). When endpoints also live in class libraries, list every assembly, including the entry assembly.
+    /// The assemblies to map. With none, FastSharp maps the application's assembly (the project with <c>Program.cs</c>):
+    /// the assembly named by <see cref="IHostEnvironment.ApplicationName"/>, or else the entry assembly. This also works
+    /// under <c>WebApplicationFactory</c>, where the entry assembly is the test host. When endpoints also live in class
+    /// libraries, list every assembly, including the application's.
     /// </param>
     /// <returns>The same <paramref name="app"/>, for chaining.</returns>
     /// <exception cref="InvalidOperationException">An assembly was not compiled with the FastSharp source generator.</exception>
@@ -25,9 +27,7 @@ public static class EndpointRouteBuilderExtensions
 
         if (assemblies.Length == 0)
         {
-            // Assembly.GetCallingAssembly() throws under Native AOT, so the default is the entry assembly.
-            assemblies = [Assembly.GetEntryAssembly()
-                ?? throw new InvalidOperationException("FastSharp could not find the entry assembly. Pass the assemblies that contain your endpoints, for example MapFastSharpEndpoints(typeof(Program).Assembly).")];
+            assemblies = [FindApplicationAssembly(app.ServiceProvider)];
         }
 
         var logger = app.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger(FastSharpLogger.CategoryName)
@@ -41,5 +41,26 @@ public static class EndpointRouteBuilderExtensions
         }
 
         return app;
+    }
+
+    private static Assembly FindApplicationAssembly(IServiceProvider services)
+    {
+        // The host sets ApplicationName to the assembly with Program.cs. Under WebApplicationFactory the entry assembly
+        // is the test host, but ApplicationName still names the application, so it comes first.
+        // Assembly.GetCallingAssembly() is not an option: it throws under Native AOT.
+        var applicationName = services.GetService<IHostEnvironment>()?.ApplicationName;
+        if (!string.IsNullOrEmpty(applicationName))
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (string.Equals(assembly.GetName().Name, applicationName, StringComparison.Ordinal))
+                {
+                    return assembly;
+                }
+            }
+        }
+
+        return Assembly.GetEntryAssembly()
+            ?? throw new InvalidOperationException("FastSharp could not find the application assembly. Pass the assemblies that contain your endpoints, for example MapFastSharpEndpoints(typeof(Program).Assembly).");
     }
 }

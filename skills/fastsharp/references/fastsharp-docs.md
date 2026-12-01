@@ -51,7 +51,7 @@ Source: `docs/validation.md`
 
 ## More than one assembly
 
-The generator writes, per assembly, the code that maps its groups and endpoints. `MapFastSharpEndpoints()` with no arguments maps the entry assembly. When a class library also has endpoints, pass every assembly, including the app's own: `app.MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. An assembly that does not reference `FastSharp.Modules` throws `InvalidOperationException`.
+The generator writes, per assembly, the code that maps its groups and endpoints. `MapFastSharpEndpoints()` with no arguments maps the app's own assembly (found through `IHostEnvironment.ApplicationName`, so it also works under `WebApplicationFactory<Program>`). A test project that references the API project needs no extra setup. When a class library also has endpoints, pass every assembly, including the app's own: `app.MapFastSharpEndpoints(typeof(Program).Assembly, typeof(BillingGroup).Assembly)`. An assembly that does not reference `FastSharp.Modules` throws `InvalidOperationException`.
 
 Source: `docs/assembly-scanning.md`
 

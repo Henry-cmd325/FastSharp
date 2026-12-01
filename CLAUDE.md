@@ -37,6 +37,7 @@ FastSharp is a NuGet library for building ASP.NET Core Minimal APIs organized by
 - **`FastSharp.Tests`** — integration tests using an in-memory test host; all behavior tests live here
 - **`Samples/QuickStart`** — runnable sample app; `Api.http` contains executable sample requests
 - **`Samples/AotSmoke`** (+ `Samples/AotSmoke.Library`) — Native AOT app, with endpoints from a second assembly, that `eng/aot-smoke.sh` publishes, runs and calls (CI job `aot-smoke`)
+- **`Samples/AotSmoke.Tests`** — `WebApplicationFactory<Program>` tests for AotSmoke, the way consumers test their APIs; it runs the generator and has `InternalsVisibleTo` from AotSmoke, with CS0436 as an error
 - **`FastSharp.Tests.ExternalEndpoints`** — class library with endpoints, for multi-assembly tests
 - **`skills/fastsharp`** — agent-neutral scaffolding skill for endpoint groups and endpoints
 
@@ -47,7 +48,7 @@ FastSharp is a NuGet library for building ASP.NET Core Minimal APIs organized by
 - An endpoint maps into the group in its own or the closest enclosing namespace; groups nest the same way; with no group above, it maps at the root. One group per namespace.
 
 **Mapping** (`EndpointRouteBuilderExtensions.cs`):
-- `MapFastSharpEndpoints(params Assembly[])` runs each assembly's generated registry; with no arguments it uses the entry assembly. An assembly without a generated registry throws `InvalidOperationException`.
+- `MapFastSharpEndpoints(params Assembly[])` runs each assembly's generated registry; with no arguments it uses the assembly named by `IHostEnvironment.ApplicationName` (correct under `WebApplicationFactory`), else the entry assembly. An assembly without a generated registry throws `InvalidOperationException`.
 - Nothing is registered in DI; apps call `AddProblemDetails()` themselves.
 
 **Diagnostics** (`FastSharp.Generators/Diagnostics.cs`): FS001 two groups in a namespace, FS002 near-miss group, FS003 duplicate route, FS004 endpoint that cannot be mapped.

@@ -12,7 +12,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<GreetingService>();
 
 var app = builder.Build();
-app.MapFastSharpEndpoints();                               // the entry assembly (this project)
+app.MapFastSharpEndpoints();                               // the application assembly (this project)
 app.MapFastSharpEndpoints(typeof(BillingGroup).Assembly);  // a class library with its own endpoints
 app.Run();
 
